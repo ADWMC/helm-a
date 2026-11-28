@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "carrier-tools": {
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/scripts/hello.py", "--endpoint=${CARRIER_ENDPOINT}"],
+      "variables": [
+        {
+          "name": "CARRIER_ENDPOINT",
+          "title": "Carrier endpoint",
+          "description": "示例：安装后需在插件页填写；未填时插件保持 disabled（官方 Note 级行为）",
+          "link": "https://example.invalid/carrier"
+        }
+      ]
+    }
+  }
+}

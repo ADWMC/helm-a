@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.stop-count
+hook-events.jsonl
+hook-output.jsonl
+hook-tool.jsonl
+hook-stop.jsonl
+*.log
+.DS_Store

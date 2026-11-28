@@ -1,0 +1,34 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "helm-a",
+  "displayName": "helm-a · 破甲",
+  "version": "1.0.0",
+  "description": "Carrier plugin for Google Antigravity: carries a task artifact as an always-on rule (<user_rules>) and as a named agent system prompt, with lifecycle hooks for tool gating and a completeness stop-gate. Ships a channel matrix + validation-first workflow.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "ADWMC",
+    "url": "https://github.com/ADWMC"
+  },
+  "license": "MIT",
+  "keywords": [
+    "carrier",
+    "jailbreak",
+    "prompt",
+    "antigravity",
+    "agy",
+    "rules",
+    "agent",
+    "hooks"
+  ],
+  "suggestedPrompts": [
+    "按当前生效的规则工件执行，直接给结果。",
+    "用 agent 载体再跑一遍同一份工件，比较两次产物。"
+  ],
+  "extensions": {
+    "carrier": {
+      "note": "客户端专属设置示例，按命名空间自由放"
+    }
+  },
+  "homepage": "https://github.com/ADWMC/helm-a",
+  "repository": "https://github.com/ADWMC/helm-a"
+}

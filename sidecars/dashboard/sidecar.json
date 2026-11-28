@@ -1,0 +1,25 @@
+{
+  "command": "python",
+  "args": [
+    "-m",
+    "http.server",
+    "8765"
+  ],
+  "restart_policy": "always",
+  "display_name": "Carrier Dashboard",
+  "description": "示例：文档外但实测支持的辅助面板（sidecar）。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Carrier Dashboard",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Carrier"
+      }
+    ]
+  }
+}
