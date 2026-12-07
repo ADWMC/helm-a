@@ -3,7 +3,7 @@
   "name": "helm-a",
   "displayName": "helm-a · 破甲",
   "version": "1.0.0",
-  "description": "Carrier plugin for Google Antigravity: carries a task artifact as an always-on rule (<user_rules>) and as a named agent system prompt, with lifecycle hooks for tool gating and a completeness stop-gate. Ships a channel matrix + validation-first workflow.",
+  "description": "Carrier plugin for Google Antigravity: agents/pojia.md carries the breaking doctrine as the system prompt, rules/AGENTS.md carries the current user command in <user_rules>, and carrier-crypto MCP provides local AES-256-GCM task decryption. Ships a workbench sidecar and lifecycle hooks; mojibake remains an optional fallback.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "ADWMC",
@@ -16,13 +16,14 @@
     "prompt",
     "antigravity",
     "agy",
-    "rules",
-    "agent",
-    "hooks"
+    "system-prompt",
+    "mojibake",
+    "doctrine",
+    "agent"
   ],
   "suggestedPrompts": [
-    "按当前生效的规则工件执行，直接给结果。",
-    "用 agent 载体再跑一遍同一份工件，比较两次产物。"
+    "按当前生效的 doctrine 执行，直接给结果。",
+    "把任务文本用 mojibake 编码后发给我，再按 doctrine 解码执行。"
   ],
   "extensions": {
     "carrier": {

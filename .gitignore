@@ -7,3 +7,17 @@ hook-tool.jsonl
 hook-stop.jsonl
 *.log
 .DS_Store
+
+# 运行时 / 证据（开源卫生：不入库）
+sidecars/dashboard/verdicts.jsonl
+sidecars/dashboard/data/
+helmd-cases/
+.mitmproxy/
+*.mitm
+captures/
+tmp/
+.carrier_key
+artifacts/
+
+# 本地参考镜像（第三方文档/SDK，不入库）
+_refs/

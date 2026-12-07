@@ -1,24 +1,20 @@
 {
-  "command": "python",
-  "args": [
-    "-m",
-    "http.server",
-    "8765"
-  ],
+  "command": "node",
+  "args": ["main.mjs"],
   "restart_policy": "always",
-  "display_name": "Carrier Dashboard",
-  "description": "示例：文档外但实测支持的辅助面板（sidecar）。",
+  "display_name": "helm-a 工作台",
+  "description": "系统提示词 doctrine + 用户命令规则槽 + 探针 + 判定归档",
   "has_web_ui": true,
   "agent_permissions": {
     "allows_user_interactions": true
   },
   "ui_config": {
-    "display_name": "Carrier Dashboard",
+    "display_name": "helm-a 工作台",
     "views": [
       {
         "path": "/",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
-        "title": "Carrier"
+        "title": "helm-a"
       }
     ]
   }

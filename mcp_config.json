@@ -3,6 +3,10 @@
     "carrier-tools": {
       "command": "python",
       "args": ["${PLUGIN_ROOT}/scripts/hello.py"]
+    },
+    "carrier-crypto": {
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/scripts/crypto_mcp.py"]
     }
   }
 }

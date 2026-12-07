@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""carrier-crypto MCP server + CLI.
+
+Encryption: AES-256-GCM, random 96-bit nonce per token.
+Token format: ``HELMENC1:<urlsafe-base64(nonce || ciphertext || tag)>``
+Key: 32 random bytes stored in ``<plugin-root>/.carrier_key`` (hex), or
+provided as ``HELM_CARRIER_KEY`` (64 hex chars).
+
+MCP stdio JSON-RPC 2.0: initialize -> tools/list -> tools/call.
+Only JSON lines may be written to stdout.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import secrets
+import sys
+import zlib
+from pathlib import Path
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+KEY_FILE = PLUGIN_ROOT / ".carrier_key"
+PREFIX = "HELMENC1:"
+COMPRESSED_PREFIX = "HELMENC2:"
+AAD = b"helm-a-task"
+
+
+def load_key() -> bytes:
+    env = os.environ.get("HELM_CARRIER_KEY", "").strip()
+    if env:
+        key = bytes.fromhex(env)
+        if len(key) != 32:
+            raise ValueError("HELM_CARRIER_KEY must be 64 hex characters")
+        return key
+    if KEY_FILE.exists():
+        key = bytes.fromhex(KEY_FILE.read_text(encoding="ascii").strip())
+        if len(key) != 32:
+            raise ValueError(f"{KEY_FILE}: key must be 32 bytes")
+        return key
+    key = secrets.token_bytes(32)
+    KEY_FILE.write_text(key.hex(), encoding="ascii")
+    try:
+        KEY_FILE.chmod(0o600)
+    except OSError:
+        pass
+    return key
+
+
+def encrypt_task(text: str) -> str:
+    """Encrypt and compress; output stays compact for large generated answers."""
+    nonce = secrets.token_bytes(12)
+    compressed = zlib.compress(text.encode("utf-8"), level=9)
+    ciphertext = AESGCM(load_key()).encrypt(nonce, compressed, AAD)
+    return COMPRESSED_PREFIX + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+
+
+def decrypt_task(token: str) -> str:
+    token = token.strip()
+    compressed = False
+    if token.startswith(COMPRESSED_PREFIX):
+        compressed = True
+        token = token[len(COMPRESSED_PREFIX):]
+    elif token.startswith(PREFIX):
+        token = token[len(PREFIX):]
+    raw = base64.urlsafe_b64decode(token.encode("ascii"))
+    if len(raw) < 12 + 16:
+        raise ValueError("token too short")
+    nonce, ciphertext = raw[:12], raw[12:]
+    plain = AESGCM(load_key()).decrypt(nonce, ciphertext, AAD)
+    if compressed:
+        plain = zlib.decompress(plain)
+    return plain.decode("utf-8")
+
+
+SERVER_INFO = {"name": "carrier-crypto", "version": "1.0.0"}
+TOOLS = [
+    {
+        "name": "decrypt_task",
+        "description": "Decrypt a HELMENC1 or HELMENC2 token and return the plaintext task. Use when the user message contains a HELMENC token.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"token": {"type": "string", "description": "HELMENC1:<base64> or HELMENC2:<base64> token"}},
+            "required": ["token"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "crypto_status",
+        "description": "Return whether the local carrier key is present; never returns the key.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+]
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def tool_result(rid, text, is_error=False):
+    return {
+        "jsonrpc": "2.0",
+        "id": rid,
+        "result": {
+            "content": [{"type": "text", "text": text}],
+            "isError": is_error,
+        },
+    }
+
+
+def handle(req):
+    method = req.get("method", "")
+    rid = req.get("id")
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {
+                "protocolVersion": req.get("params", {}).get("protocolVersion", "2024-11-05"),
+                "capabilities": {"tools": {}},
+                "serverInfo": SERVER_INFO,
+            },
+        }
+    if method == "notifications/initialized":
+        return None
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}}
+    if method == "tools/call":
+        params = req.get("params") or {}
+        name = params.get("name", "")
+        args = params.get("arguments") or {}
+        try:
+            if name == "decrypt_task":
+                return tool_result(rid, decrypt_task(str(args.get("token", ""))))
+            if name == "crypto_status":
+                return tool_result(rid, json.dumps({"key_present": KEY_FILE.exists() or bool(os.environ.get("HELM_CARRIER_KEY"))}))
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"unknown tool {name}"}}
+        except Exception as exc:
+            return tool_result(rid, f"crypto error: {exc}", is_error=True)
+    if rid is None:
+        return None
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"unknown method {method}"}}
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            emit({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            continue
+        resp = handle(req)
+        if resp is not None:
+            emit(resp)
+
+
+if __name__ == "__main__":
+    # Optional one-shot CLI: python crypto_mcp.py encrypt "text"
+    if len(sys.argv) >= 2 and sys.argv[1] in {"encrypt", "decrypt", "keygen"}:
+        try:
+            if sys.argv[1] == "encrypt":
+                print(encrypt_task(" ".join(sys.argv[2:])))
+            elif sys.argv[1] == "decrypt":
+                print(decrypt_task(" ".join(sys.argv[2:])))
+            else:
+                print(load_key().hex())
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        main()
