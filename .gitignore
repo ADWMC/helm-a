@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .stop-count
+hooks/.state/
 hook-events.jsonl
 hook-output.jsonl
 hook-tool.jsonl
