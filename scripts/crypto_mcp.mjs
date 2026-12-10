@@ -16,6 +16,7 @@
 // stdio 必须 UTF-8：Node 默认就是 UTF-8，不像 Python 在中文 Windows 上会按
 // GBK 重编码。
 import { createDecipheriv, createCipheriv, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -43,6 +44,25 @@ const SERVER_INFO = { name: 'carrier-crypto', version: '1.0.0' };
 
 // ---------- 密钥 ----------
 
+// Windows 上 mode 0o600 基本是 no-op（Windows 用 ACL 不用 POSIX 位）。
+// 密钥泄露 = 别人能解你的任务，所以写完再收紧一次 ACL：只留当前用户。
+function lockDownKeyFile(path) {
+  if (process.platform !== 'win32') return;
+  try {
+    const user = process.env.USERNAME || '';
+    const domain = process.env.USERDOMAIN || '';
+    const principal = domain && user ? `${domain}\\${user}` : user;
+    if (!principal) return;
+    // /inheritance:r 去掉继承的权限，/grant:r 只给当前用户完全控制。
+    spawnSync('icacls', [path, '/inheritance:r', '/grant:r', `${principal}:(F)`], {
+      windowsHide: true,
+      timeout: 15000,
+    });
+  } catch {
+    // 收紧失败不影响密钥可用；宁可宽松可用，不可没有密钥。
+  }
+}
+
 function loadKey() {
   const env = (process.env.HELM_CARRIER_KEY || '').trim();
   if (env) {
@@ -57,6 +77,7 @@ function loadKey() {
   }
   const key = randomBytes(32);
   writeFileSync(KEY_FILE, key.toString('hex'), { encoding: 'ascii', mode: 0o600 });
+  lockDownKeyFile(KEY_FILE);
   return key;
 }
 

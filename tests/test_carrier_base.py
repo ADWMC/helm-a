@@ -630,6 +630,16 @@ class CryptoInterop(unittest.TestCase):
                          "关键路径必须用 Node：Python 版依赖第三方 cryptography")
         self.assertTrue(server["args"][0].endswith("crypto_mcp.mjs"))
 
+    def test_key_file_is_locked_down_on_windows(self):
+        """mode 0o600 在 Windows 上基本是 no-op，必须另收一次 ACL。
+
+        密钥泄露 = 别人能解你的任务。
+        """
+        source = (ROOT / "scripts" / "crypto_mcp.mjs").read_text(encoding="utf-8")
+        self.assertIn("function lockDownKeyFile", source)
+        self.assertIn("icacls", source)
+        self.assertIn("/inheritance:r", source, "必须去掉继承的权限")
+
 
 if __name__ == "__main__":
     unittest.main()
