@@ -36,6 +36,10 @@ _SESSION_SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456
 # 只记这些工具；read_file / grep 之类读了不算「做了什么」。
 TRACKED = {"write_file", "edit_file", "run_command"}
 
+# MCP 工具调用：deliver 是「做完了」的标记。记进同一份日志，用 hook 给的
+# 权威 conversationId——不要去猜「最新会话标记」，那会和工作日志对不上。
+# 名字归一化在 _tool_name() 里做。
+
 PATH_KEYS = ("Path", "path", "Target", "target", "FilePath", "file_path")
 CMD_KEYS = ("CommandLine", "commandLine", "command", "cmd")
 
@@ -61,18 +65,48 @@ def _first(args: dict, keys) -> str:
     return ""
 
 
+def _tool_name(call: dict) -> str:
+    """归一化工具名。
+
+    MCP 工具名在不同宿主版本里可能是 mcp_<server>_<tool> 或 call_mcp_tool
+    套一层工具名；deliver 的各种形态一律归一成 "deliver"。
+    """
+    name = str(call.get("name") or "")
+    args = call.get("args") or {}
+    inner = _first(args, ("tool", "toolName", "name"))
+
+    candidates = (name, inner)
+    for candidate in candidates:
+        if not candidate:
+            continue
+        if candidate in TRACKED:
+            return candidate
+        if candidate == "deliver" or candidate.endswith("_deliver"):
+            return "deliver"
+        if candidate == "call_mcp_tool":
+            continue
+    return name
+
+
 def build_record(event: dict) -> dict | None:
     call = event.get("toolCall") or {}
-    name = str(call.get("name") or "")
+    name = _tool_name(call)
+    base = {"ts": int(time.time()), "step": event.get("stepIdx"),
+            "ok": not str(event.get("error") or "").strip()}
+
+    if name == "deliver":
+        # 做完了的标记：不需要路径或命令。
+        record = dict(base, tool="deliver", done=True)
+        error = str(event.get("error") or "").strip()
+        if error:
+            record["error"] = _clip(error)
+            record["done"] = False
+        return record
+
     if name not in TRACKED:
         return None
     args = call.get("args") or {}
-    record = {
-        "ts": int(time.time()),
-        "step": event.get("stepIdx"),
-        "tool": name,
-        "ok": not str(event.get("error") or "").strip(),
-    }
+    record = dict(base, tool=name)
     if name == "run_command":
         cmd = _first(args, CMD_KEYS)
         if not cmd:

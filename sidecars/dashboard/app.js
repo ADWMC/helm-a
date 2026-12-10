@@ -157,6 +157,12 @@ async function loadWork() {
     const badge = $('#work-failed');
     badge.hidden = !failed;
     badge.textContent = `${failed} 步没成`;
+
+    // 半成品：有工作记录但之后没有 deliver，说明这一轮被打断了。
+    const cut = $('#work-cut');
+    if (cut) {
+      cut.hidden = data.state !== 'cut';
+    }
   } catch {
     block.hidden = true;
   }

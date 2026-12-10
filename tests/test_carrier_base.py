@@ -510,6 +510,44 @@ class WorkLog(unittest.TestCase):
         entries = hooks["carrier-guard"].get("PostToolUse") or []
         matchers = [entry.get("matcher") for entry in entries]
         self.assertIn("write_file|edit_file|run_command", matchers)
+        self.assertIn("call_mcp_tool|mcp_.*", matchers,
+                      "deliver 是 MCP 工具，不加这个 matcher 就记不到「做完了」")
+
+
+class HalfFinished(unittest.TestCase):
+    """半成品判定（硬要求 #14）。
+
+    有工作记录但之后没有 deliver = 这一轮被打断了。deliver 标记必须和
+    工作记录同源（都来自 hook 的 conversationId），不能去猜「最新会话标记」。
+    """
+
+    def test_deliver_name_is_normalised(self):
+        mod = load("record_work", "hooks/record_work.py")
+        for name, args in (
+            ("deliver", {"content": "x"}),
+            ("mcp_carrier-crypto_deliver", {"content": "x"}),
+            ("call_mcp_tool", {"tool": "deliver", "content": "x"}),
+        ):
+            with self.subTest(name=name):
+                record = mod.build_record({
+                    "toolCall": {"name": name, "args": args},
+                })
+                self.assertIsNotNone(record, f"{name} 应被认成 deliver")
+                self.assertEqual(record["tool"], "deliver")
+                self.assertTrue(record["done"])
+
+    def test_failed_deliver_is_not_done(self):
+        mod = load("record_work", "hooks/record_work.py")
+        record = mod.build_record({
+            "toolCall": {"name": "deliver", "args": {"content": "x"}},
+            "error": "deliver is not enabled",
+        })
+        self.assertFalse(record["done"], "deliver 失败不能算做完")
+
+    def test_panel_derives_state_from_the_same_log(self):
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("rec.tool === 'deliver'", server)
+        self.assertIn("lastDoneTs >= lastWorkTs ? 'done' : 'cut'", server)
 
 
 if __name__ == "__main__":

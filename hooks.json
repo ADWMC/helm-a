@@ -40,6 +40,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "call_mcp_tool|mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./hooks/record_work.py",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },

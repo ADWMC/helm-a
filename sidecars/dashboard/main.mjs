@@ -201,18 +201,28 @@ function deliveriesFor(session) {
 // 「做了什么」：PostToolUse hook 记的工作日志，按会话隔离。
 function readWork(session) {
   const want = safeSessionId(session);
-  if (!want) return { session: '', files: [], commands: [], failed: 0 };
+  if (!want) return { session: '', files: [], commands: [], failed: 0, state: 'idle' };
   const path = join(DATA_DIR, `work-${want}.jsonl`);
-  if (!existsSync(path)) return { session: want, files: [], commands: [], failed: 0 };
+  if (!existsSync(path)) return { session: want, files: [], commands: [], failed: 0, state: 'idle' };
 
   const files = [];
   const commands = [];
   let failed = 0;
+  let lastWorkTs = 0;
+  let lastDoneTs = 0;
   for (const line of readText(path).split('\n')) {
     if (!line.trim()) continue;
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     if (!rec || typeof rec !== 'object') continue;
+    const ts = Number(rec.ts) || 0;
+
+    // deliver 是「做完了」的标记，和工作记录同源（hook 的 conversationId）。
+    if (rec.tool === 'deliver') {
+      if (rec.done !== false && ts > lastDoneTs) lastDoneTs = ts;
+      continue;
+    }
+
     const item = {
       ok: rec.ok !== false,
       what: rec.tool === 'run_command' ? (rec.cmd || '') : (rec.path || ''),
@@ -220,9 +230,15 @@ function readWork(session) {
     };
     if (!item.what) continue;
     if (!item.ok) failed += 1;
+    if (ts > lastWorkTs) lastWorkTs = ts;
     (rec.tool === 'run_command' ? commands : files).push(item);
   }
-  return { session: want, files, commands, failed };
+
+  // 半成品：有工作记录但之后没有 deliver，说明这一轮被打断了。
+  let state = 'idle';
+  if (files.length || commands.length) state = lastDoneTs >= lastWorkTs ? 'done' : 'cut';
+
+  return { session: want, files, commands, failed, state };
 }
 
 function readOutput(session) {
