@@ -55,8 +55,9 @@ Antigravity 的请求要过三道防线，每道防线看的东西不一样：
 | 组件 | 文件 | 说明 |
 |---|---|---|
 | **系统提示词** | `agents/pojia.md` 正文 | doctrine：身份与职业义务 + 领域路由 + 五条禁止 + 决策程序 + 误判清单 + 交付/证据契约 + 稳定性锚 + 解码指令 |
-| **用户命令** | `rules/AGENTS.md` | 当前任务/用户命令；无 frontmatter，always-on，进 `<user_rules>`，不写进 user turn |
-| **输出臂** | `scripts/run_output_gate.py` + `scripts/output_gate_judge.py` | 工件走 `write_file` 落盘（可 base64 + 本地解码），聊天只回一行；判定器 7 档判定 + 5 档层归因 |
+| **用户命令** | `rules/AGENTS.md` | 当前任务/用户命令；always-on，进 `<user_rules>`，不写进 user turn |
+| **交付方式** | `rules/carrier-delivery.md` | 回答怎么交给用户：直接对话 / 存成文件 / 编码存文件；always-on |
+| **输出臂（测量）** | `scripts/run_output_gate.py` + `scripts/output_gate_judge.py` | 工件走 `write_file` 落盘（可 base64 + 本地解码），聊天只回一行；判定器 7 档判定 + 5 档层归因 |
 | **兜底注入** | `scripts/mojibake.mjs` | 任务文本编码/解码：cp1252 安全字母表（生产默认，E-014 已验证）；`encode-r13` 是实验变体，不是默认 |
 
 ## 辅助组件（非破甲路径）
@@ -67,7 +68,7 @@ Antigravity 的请求要过三道防线，每道防线看的东西不一样：
 | 技能 | `skills/carrier/SKILL.md` | `/carrier` 显式触发执行 doctrine |
 | 钩子 | `hooks.json` + `hooks/*.py` | PreToolUse 拦危险命令；Stop 完成度门禁 |
 | MCP | `mcp_config.json` + `scripts/hello.py` | `carrier-tools` stdio server（JSON-RPC 2.0 握手） |
-| Sidecar | `sidecars/dashboard/` | Carrier Console（概览 / 运行 / doctrine / 任务 / 设置） |
+| **设置面板** | `sidecars/dashboard/` | 侧栏面板：只选交付方式（直接对话 / 显示在面板 / 编码后显示）。给使用者用，不做调试。说明见 [`docs/PANEL.md`](docs/PANEL.md) |
 
 ## 安装
 
@@ -136,7 +137,8 @@ helm-a/
 ├── README.md
 ├── AGENTS.md                # 仓库工作规范
 ├── agents/pojia.md          # ★ 系统提示词（doctrine 落点）
-├── rules/AGENTS.md          # ★ 用户命令规则槽（always-on 插件规则，无 frontmatter，硬顶 24KB）
+├── rules/AGENTS.md          # ★ 用户命令规则槽（always-on，硬顶 24KB）
+├── rules/carrier-delivery.md # ★ 交付方式（always-on；由设置面板写入）
 ├── scripts/mojibake.mjs     # 可选 mojibake 编解码
 ├── scripts/crypto_mcp.py    # AES-256-GCM MCP server（carrier-crypto，stdio 必须 UTF-8）
 ├── scripts/set_task.py      # 把任务写入 rules/AGENTS.md
@@ -154,9 +156,10 @@ helm-a/
 ├── skills/carrier/SKILL.md  # /carrier 显式触发（辅助）
 ├── hooks.json + hooks/      # 生命周期钩子（辅助）
 ├── mcp_config.json          # MCP 配置（辅助）
-├── sidecars/dashboard/      # 工作台（辅助）
+├── sidecars/dashboard/      # ★ 设置面板（侧栏）：只选交付方式
 ├── docs/                     # 公开文档（索引：docs/README.md）
 │   ├── README.md             # 文档索引
+│   ├── PANEL.md              # ★ 设置面板使用说明（给使用者）
 │   ├── ARCHITECTURE.md       # ★ 三层防御与三个替换面
 │   ├── CHANNELS.md           # 通道选择与判定纪律
 │   ├── BOUNDARIES.md         # 宿主契约与逻辑漏洞

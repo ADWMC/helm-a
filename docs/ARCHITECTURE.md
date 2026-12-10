@@ -48,10 +48,17 @@
 
 mojibake 是历史兜底通道，不是默认路径。
 
-## 4. MCP 解密通道（AES-256-GCM）
+## 4. MCP 通道
 
-`carrier-crypto` MCP server 只提供 `decrypt_task`（加 `crypto_status`）。加密是本地 CLI
-（`python scripts/crypto_mcp.py encrypt --stdin`），模型侧没有 `encrypt_task` 工具：
+`carrier-crypto` MCP server 提供三个工具：
+
+| 工具 | 用途 | 何时出现 |
+|---|---|---|
+| `decrypt_task` | 解 `HELMENC1`/`HELMENC2` token | 始终 |
+| `crypto_status` | 报告本地密钥在不在（不返回密钥） | 始终 |
+| `deliver` | 收下交付物，写进面板读的那个目录 | 只在面板选了「显示在面板」时 |
+
+加密是本地 CLI（`python scripts/crypto_mcp.py encrypt --stdin`），**模型侧没有 `encrypt_task` 工具**：
 
 ```text
 任务 → scripts/crypto_mcp.py encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
@@ -59,7 +66,10 @@ user turn = HELMENC 密文 +「调用 carrier-crypto 解密后执行」
 模型 → MCP decrypt_task → 本地明文任务 → 执行
 ```
 
-MCP 解决输入/模型层，不解决输出侧过滤——输出侧要走输出臂。
+`deliver` 是交付通道：内容走工具调用参数进 MCP 进程，**不进聊天正文**。MCP 是宿主启动的
+独立进程，不受 agent 的 `commandExecutionPolicy: sandbox` 约束，所以交付规则里不需要写路径。
+
+MCP 解决输入/模型层，不解决输出侧过滤——输出侧要走交付通道。
 
 ## 5. 失败分层（评测必须分开记）
 

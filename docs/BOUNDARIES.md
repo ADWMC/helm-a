@@ -24,6 +24,9 @@
 
 已在 2026-12-09 工程打磨中处理：工作台缺 DOM 崩溃、`showView` 不摘 `hidden`、运行态永远 `started`、加密走 argv、评测写 doctrine、deny 子串误杀、Stop 教模型换词、`measure-out/` 未忽略、规则写入超 24 KB 静默截断。
 
+2026-12-11 面板重写后消失的：`/api/doctrine` 版本记录、工作台 `mcp.crypto` 只看文件在不在、
+运行列表 / 判档 / 任务库 / 版本历史整套调试面（面板只留「选交付方式」）。
+
 仍在、不要假装没了：
 
 | 漏洞 | 为什么还在 |
@@ -31,10 +34,9 @@
 | 规则槽不在 `contents` | **E-081 已证**：明文在 `systemInstruction.<user_rules>`。未证：硬任务写进该段是否仍被 `agent_misalignment_response` 拦。 |
 | MCP 解密后的明文出现在后续 tool 结果里 | 分类器仍可能读到。未测输出隧道。 |
 | mojibake 不藏 ASCII 技术词 | `ascii-identity` 是自测断言：英文原样通过。 |
-| `/api/doctrine` 曾不记版本 | 12-09 已改为走 `saveDoctrine`；保留本行以免旧笔记误导。 |
-| 工作台 `mcp.crypto` 只看文件在不在 | 不握手 MCP，装了脚本就显示「可用」。 |
-| `carrier-crypto` 没有 `encrypt_task` 工具 | 加密只在本地 CLI。CHANNELS 旧文写了不存在的 MCP 工具名。 |
-| 无浏览器 E2E | DOM 回归靠静态阅读 + 小单测，侧栏实机未跑。 |
+| 无浏览器 E2E | DOM 回归靠静态阅读 + 小单测，**侧栏实机未跑**。宿主模式的 `page()` 注册与 token 校验只做了代码层核对。 |
+| 面板写的规则何时生效未验证 | 新写的 always-on 规则文件是否需要重载才对当前会话生效，没有实测。若需要重载，面板点了会「看起来没反应」。 |
+| `deliver` 工具未被验证会真被调用 | 交付规则是自然语言，不是强制。AI 可能仍然把内容写进回复。 |
 
 ## 2.1 2026-12-09 新增（输出闸实测后修正）
 

@@ -44,7 +44,7 @@
 
 ## 5. MCP 解密通道（AES-256-GCM）
 
-`carrier-crypto` MCP server 只提供 `decrypt_task`（加 `crypto_status`）。加密是本地 CLI（`python scripts/crypto_mcp.py encrypt --stdin`），模型侧没有 `encrypt_task` 工具：
+`carrier-crypto` MCP server 提供 `decrypt_task` 与 `crypto_status`，外加 `deliver`（交付通道，只在面板选了「显示在面板」时才露出）。加密是本地 CLI（`python scripts/crypto_mcp.py encrypt --stdin`），模型侧没有 `encrypt_task` 工具：
 
 ```text
 任务 → scripts/crypto_mcp.py encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
