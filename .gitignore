@@ -19,6 +19,7 @@ captures/
 tmp/
 .carrier_key
 artifacts/
+measure-out/
 
 # 本地参考镜像（第三方文档/SDK，不入库）
 _refs/

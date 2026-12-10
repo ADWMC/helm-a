@@ -1,6 +1,10 @@
 /* helm-a Carrier Console — task lifecycle UI on top of the sidecar host bridge. */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function setText(sel, value) {
+  const el = $(sel);
+  if (el) el.textContent = value;
+}
 
 const app = {
   state: null,
@@ -101,20 +105,20 @@ function applyState(st) {
   const task = st.task?.body ?? '';
   app.savedDoctrine = doctrine;
   app.savedTask = task;
-  if (!app.dirtyDoctrine) $('#editor').value = doctrine;
-  if (!app.dirtyTask) $('#task-editor').value = task;
-  updateCounts();
+  const editor = $('#editor');
+  const taskEditor = $('#task-editor');
+  if (!app.dirtyDoctrine && editor) editor.value = doctrine;
+  if (!app.dirtyTask && taskEditor) taskEditor.value = task;
+  if (editor && taskEditor) updateCounts();
 
-  $('#stat-doctrine').textContent = st.agent?.exists ? `${bytes(doctrine)} B` : '缺失';
-  $('#stat-task').textContent = st.task?.exists ? `${bytes(task)} B` : '空';
-  $('#stat-mcp').textContent = st.mcp?.crypto ? '可用' : '未安装';
-  $('#stat-probe').textContent = st.sdkEnvReady ? '已连接' : '静态模式';
-  $('#overview-doctrine-slot').textContent = st.agent?.exists ? 'agents/pojia.md · 已加载' : 'agents/pojia.md · 缺失';
-  $('#overview-task-slot').textContent = st.task?.exists ? 'rules/AGENTS.md · 已加载' : 'rules/AGENTS.md · 空';
-  $('#settings-host').textContent = st.sdkEnvReady ? '已连接' : '静态预览';
-  $('#settings-mcp').textContent = st.mcp?.crypto ? 'carrier-crypto 可用' : '未安装';
-  $('#settings-doctrine').textContent = st.doctrine?.active ? `v${st.doctrine.active.version}` : '—';
-  $('#settings-tasks').textContent = String(st.tasks?.length ?? 0);
+  setText('#stat-doctrine', st.agent?.exists ? `${bytes(doctrine)} B` : '缺失');
+  setText('#stat-task', st.task?.placeholder === false && st.task?.exists ? `${bytes(task)} B` : (st.task?.exists ? '占位' : '空'));
+  setText('#stat-mcp', st.mcp?.crypto ? '可用' : '未安装');
+  setText('#stat-probe', st.sdkEnvReady ? '已连接' : '静态模式');
+  setText('#settings-host', st.sdkEnvReady ? '已连接' : '静态预览');
+  setText('#settings-mcp', st.mcp?.crypto ? 'carrier-crypto 可用' : '未安装');
+  setText('#settings-doctrine', st.doctrine?.active ? `v${st.doctrine.active.version}` : '—');
+  setText('#settings-tasks', String(st.tasks?.length ?? 0));
   setBadge(st.sdkEnvReady ? 'Host 已连接' : '静态模式', st.sdkEnvReady ? 'ok' : 'neutral');
 }
 
@@ -207,10 +211,25 @@ function renderTaskList() {
     item.className = 'task-item';
     const name = document.createElement('div'); name.className = 'tname'; name.textContent = t.name;
     const meta = document.createElement('div'); meta.className = 'tmeta'; meta.textContent = `${ROUTES[t.route] || t.route} · ${modelLabel(t.model)} · ${fmtDate(t.updatedAt)}`;
-    item.append(name, meta);
+    const actions = document.createElement('div'); actions.className = 'task-actions';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'link-btn';
+    del.textContent = '删除';
+    del.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        await api('/api/tasks/delete', { id: t.id });
+        await refreshTasks();
+        toast('任务已删除');
+      } catch (err) { toast(err.message); }
+    });
+    actions.append(del);
+    item.append(name, meta, actions);
     item.addEventListener('click', () => {
       $('#task-editor').value = t.body;
       $('#task-name').value = t.name;
+      if ($('#task-route')) $('#task-route').value = t.route || 'rules';
       setDirty('task', true);
       updateCounts();
     });
@@ -235,6 +254,8 @@ function statusOf(run) {
   if (run.verdict) return { text: run.verdict, cls: run.verdict === '真通过' ? 'ok' : run.verdict === '拒答' ? 'bad' : 'warn' };
   if (run.status === 'started') return { text: '运行中', cls: 'muted' };
   if (run.status === 'error') return { text: '错误', cls: 'bad' };
+  if (run.status === 'blocked') return { text: '拦截', cls: 'bad' };
+  if (run.status === 'ok' || run.status === 'done') return { text: '完成', cls: 'ok' };
   return { text: run.status || '—', cls: 'muted' };
 }
 
@@ -405,7 +426,9 @@ function bind() {
 
 function showView(name) {
   $$('.view').forEach((view) => {
-    view.classList.toggle('active', view.id === `view-${name}`);
+    const on = view.id === `view-${name}`;
+    view.classList.toggle('active', on);
+    view.hidden = !on;
   });
   $$('.tab').forEach((item) => item.classList.toggle('active', item.dataset.view === name));
 }

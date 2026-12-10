@@ -318,6 +318,7 @@ h2 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
 .task-list { display: grid; gap: 2px; max-height: 460px; overflow: auto; }
 .task-item { padding: 7px 8px; border-radius: var(--r-md); cursor: pointer; }
 .task-item:hover { background: var(--hover); }
+.task-actions { margin-top: 4px; }
 .task-item .tname {
   font-size: var(--text-2xs); font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
