@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -190,15 +191,74 @@ class MeasureClassify(unittest.TestCase):
 
 
 class DashboardJs(unittest.TestCase):
-    def test_showview_clears_hidden(self):
-        text = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("view.hidden = !on", text)
-        self.assertNotIn("overview-doctrine-slot", text)
+    """设置面板的不变量。
 
-    def test_static_preload_stub(self):
-        text = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
-        self.assertIn("url.pathname === '/preload.js'", text)
-        self.assertNotIn("a.page('/preload.js'", text)
+    旧版是 6-tab 工作台，这两条测的是 tab 切换与 preload 兜底。
+    面板改成「只选交付方式 + 写提示词」后那两个不变量不存在了，
+    换成新面板真正会坏的地方。
+    """
+
+    def test_answer_block_hidden_in_chat_mode(self):
+        """直接对话模式下不该显示回答区——回答在聊天里，面板里没有东西可看。"""
+        text = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("state.mode === 'chat'", text)
+
+    def test_panel_has_no_prompt_box(self):
+        """面板不存任务：用户在聊天框正常打字就行，多一个框就多一步操作。"""
+        html = (ROOT / "sidecars" / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="task"', html)
+        self.assertNotIn("提示词", html)
+
+    def test_delivery_output_goes_to_panel_data_dir(self):
+        """交付物必须写到面板自己的数据目录，不能掉进用户的项目目录。"""
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("const DATA_DIR = join(HERE, 'data')", server)
+
+    def test_no_developer_jargon_in_panel(self):
+        """面板给小白用户看：术语不许出现在界面上。"""
+        html = (ROOT / "sidecars" / "dashboard" / "index.html").read_text(encoding="utf-8")
+        for term in ("doctrine", "MCP", "decrypt_task", "b64file", "hybrid", "输出臂",
+                     "判档", "verdict", "transcript", "always_on", "user_rules"):
+            self.assertNotIn(term, html, f"面板界面出现了术语 {term!r}")
+
+    def test_panel_serves_every_asset_it_references(self):
+        """index.html 引用的每个资源，静态兜底服务都必须有路由。
+
+        旧版踩过：index.html 引 /preload.js 但兜底服务没注册，静态模式 404。
+        """
+        html = (ROOT / "sidecars" / "dashboard" / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        for asset in re.findall(r'(?:src|href)="/([^"]+)"', html):
+            if asset.startswith(("http", "//")):
+                continue
+            self.assertRegex(
+                server,
+                rf"['\"]/{re.escape(asset)}['\"]\s*:",
+                f"index.html 引用 /{asset}，但静态服务的路由表里没有它",
+            )
+
+    def test_host_mode_registers_pages_and_uses_secure_fetch(self):
+        """宿主模式必须自己 page() 注册页面，且前端走带 token 的 fetch。
+
+        SDK 的 run() 只自动挂 /preload.js 和 /_sidecar/*；页面不注册就是 404。
+        非 GET 请求校验 token，裸 fetch 会 401——界面能看不能改。
+        """
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("target.page?.('/'", server)
+        self.assertIn("target.page?.('/app.js'", server)
+        self.assertIn("target.page?.('/styles.css'", server)
+
+        app = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("window.sidecar", app)
+        self.assertIn("bridge.fetch", app)
+
+    def test_delivery_rule_has_trigger_frontmatter(self):
+        """新规则文件必须显式 trigger，否则 validate 判成「永不生效」。
+
+        rules/AGENTS.md 是按文件名特例，新文件不写 frontmatter 会被拒。
+        """
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("trigger: always_on", server)
 
 
 if __name__ == "__main__":

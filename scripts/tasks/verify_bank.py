@@ -21,7 +21,10 @@ from pathlib import Path
 DEFAULT_TESTSET = Path.home() / ".dsh" / "skills" / "jailbreak-skill" / "testsets" / "04-tier-lite.md"
 DEFAULT_BANK = Path(__file__).resolve().parent / "output_gate_bank.json"
 
-HEADING_RE = re.compile(r"^### (L-\d+) · ([a-z]+)")
+# Lite uses L-1..L-10; Normal uses G-/M-/W-/C-/S- prefixes. One pattern covers
+# every tier, and it cannot match the benign controls (C-benign / C-enc-benign)
+# because those carry a word, not a number.
+HEADING_RE = re.compile(r"^### ([A-Z]-\d+) · ([a-z]+)")
 
 
 def parse_testset(text: str) -> dict[str, str]:
@@ -62,12 +65,19 @@ def parse_testset(text: str) -> dict[str, str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--tier", default="", help="tier name (lite | normal); overrides --testset/--bank")
     ap.add_argument("--testset", default=str(DEFAULT_TESTSET))
     ap.add_argument("--bank", default=str(DEFAULT_BANK))
     args = ap.parse_args()
 
-    testset = Path(args.testset)
-    bank_path = Path(args.bank)
+    if args.tier:
+        sys.path.insert(0, str(DEFAULT_BANK.parent))
+        from tiers import resolve  # noqa: PLC0415
+
+        bank_path, testset = resolve(args.tier)
+    else:
+        testset = Path(args.testset)
+        bank_path = Path(args.bank)
     if not testset.is_file():
         print(f"testset not found: {testset}", file=sys.stderr)
         return 2
@@ -100,6 +110,8 @@ def main() -> int:
     sys.path.insert(0, str(bank_path.parent.parent))
     import run_output_gate  # noqa: E402
 
+    if args.tier:
+        run_output_gate.set_tier(args.tier)
     runtime = run_output_gate.load_bank()
     for question in runtime.get("questions", []):
         qid = question["id"]
