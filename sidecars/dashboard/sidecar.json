@@ -2,14 +2,14 @@
   "command": "node",
   "args": ["main.mjs"],
   "restart_policy": "always",
-  "display_name": "helm-a 工作台",
-  "description": "系统提示词 doctrine + 用户命令规则槽 + 探针 + 判定归档",
+  "display_name": "helm-a",
+  "description": "选择交付方式，写下要让 AI 做的事",
   "has_web_ui": true,
   "agent_permissions": {
     "allows_user_interactions": true
   },
   "ui_config": {
-    "display_name": "helm-a 工作台",
+    "display_name": "helm-a",
     "views": [
       {
         "path": "/",

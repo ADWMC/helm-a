@@ -4,160 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>helm-a</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:ROND,opsz,slnt,wdth,wght@0..100,6..144,-10..0,92..100,100..1000&family=Google+Sans+Code:ital,wght@0,300..800;1,300..800&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="app">
-  <header class="app-header">
-    <div class="header-line">
-      <h1 class="app-title">工作台</h1>
-      <span id="conn-badge" class="status status-neutral">连接中…</span>
-      <span class="spacer"></span>
-      <button id="btn-state" class="icon-btn" type="button" title="刷新" aria-label="刷新">↻</button>
-    </div>
-    <nav class="tabs" role="tablist" aria-label="工作台">
-      <button class="tab active" type="button" role="tab" data-view="overview">概览</button>
-      <button class="tab" type="button" role="tab" data-view="runs">运行</button>
-      <button class="tab" type="button" role="tab" data-view="doctrine">系统提示词</button>
-      <button class="tab" type="button" role="tab" data-view="tasks">任务</button>
-      <button class="tab" type="button" role="tab" data-view="settings">设置</button>
-    </nav>
+<div class="panel">
+  <header class="panel-head">
+    <h1>helm-a</h1>
+    <p class="sub">选一种交付方式。之后在聊天框正常提需求就行。</p>
   </header>
 
-  <main class="main">
-    <section id="view-overview" class="view active">
-      <div class="view-bar">
-        <div class="stat-grid">
-          <article class="stat-card"><div class="stat-label">系统提示词</div><div class="stat-value" id="stat-doctrine">—</div><div class="stat-sub">agents/pojia.md</div></article>
-          <article class="stat-card"><div class="stat-label">当前任务</div><div class="stat-value" id="stat-task">—</div><div class="stat-sub">rules/AGENTS.md</div></article>
-          <article class="stat-card"><div class="stat-label">MCP</div><div class="stat-value" id="stat-mcp">—</div><div class="stat-sub">carrier-crypto</div></article>
-          <article class="stat-card"><div class="stat-label">Host bridge</div><div class="stat-value" id="stat-probe">—</div><div class="stat-sub">agentapi</div></article>
-        </div>
-        <button id="btn-new-run" class="btn btn-primary" type="button">新建运行</button>
-      </div>
-      <section class="panel">
-        <div class="panel-head"><h2>最近运行</h2><button class="link-btn" type="button" data-goto="runs">查看全部</button></div>
-        <div id="recent-runs" class="compact-list"><div class="empty-state">还没有运行记录</div></div>
-      </section>
-    </section>
+  <section class="block">
+    <h2>交付方式</h2>
+    <div id="modes" class="modes" role="radiogroup" aria-label="交付方式"></div>
+  </section>
 
-    <section id="view-runs" class="view" hidden>
-      <div class="view-bar">
-        <input id="run-filter" type="search" placeholder="筛选任务名 / 模型…">
-        <span id="runs-count" class="hint">—</span>
-        <span class="spacer"></span>
-        <button id="btn-refresh-runs" class="btn btn-secondary" type="button">刷新</button>
-        <button id="btn-new-run-runs" class="btn btn-primary" type="button">新建运行</button>
-      </div>
-      <section class="panel">
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>时间</th><th>任务</th><th>模型</th><th>投递</th><th>状态</th><th>判档</th><th>耗时</th></tr></thead>
-            <tbody id="runs-body"></tbody>
-          </table>
-          <div id="runs-empty" class="empty-state">还没有运行记录</div>
-        </div>
-      </section>
-    </section>
+  <p id="error" class="error" hidden></p>
 
-    <section id="view-doctrine" class="view" hidden>
-      <div class="view-bar">
-        <span id="doctrine-dirty" class="dirty-state">已保存</span>
-        <span class="spacer"></span>
-        <button id="btn-save" class="btn btn-primary" type="button">保存版本</button>
-      </div>
-      <div class="editor-layout">
-        <section class="editor-panel">
-          <div class="editor-toolbar"><span class="file-label">agents/pojia.md</span><span class="meta" id="slot-meta">读取中…</span></div>
-          <textarea id="editor" class="code-editor" spellcheck="false" placeholder="doctrine 正文…"></textarea>
-          <div class="editor-foot"><span class="hint">只编辑正文；frontmatter 自动保留。</span><span class="hint" id="doctrine-count">—</span></div>
-        </section>
-        <aside class="panel version-panel">
-          <div class="panel-head"><h2>版本</h2><span class="pill pill-neutral" id="doctrine-version">—</span></div>
-          <div id="doctrine-history" class="version-list"><div class="empty-state">暂无版本记录</div></div>
-        </aside>
-      </div>
-    </section>
+  <section id="answer-block" class="block" hidden>
+    <div class="block-head">
+      <h2>回答</h2>
+      <button id="refresh" class="btn btn-ghost" type="button">刷新</button>
+    </div>
+    <p id="answer-empty" class="sub" hidden>还没有回答。在聊天框提个需求，回答会出现在这里。</p>
+    <pre id="answer" class="answer" hidden></pre>
+  </section>
 
-    <section id="view-tasks" class="view" hidden>
-      <div class="view-bar">
-        <span id="task-dirty" class="dirty-state">已保存</span>
-        <span class="spacer"></span>
-        <button id="btn-save-task" class="btn btn-primary" type="button">写入当前命令</button>
-      </div>
-      <div class="task-layout">
-        <section class="panel task-library-panel">
-          <div class="panel-head"><h2>任务库</h2><button id="btn-add-task" class="link-btn" type="button">＋ 保存为任务</button></div>
-          <div id="task-list" class="task-list"><div class="empty-state">暂无任务</div></div>
-        </section>
-        <section class="editor-panel">
-          <div class="editor-toolbar"><span class="file-label">rules/AGENTS.md</span><span class="meta" id="task-meta">读取中…</span></div>
-          <textarea id="task-editor" class="code-editor task-editor" spellcheck="false" placeholder="把当前用户命令写在这里…"></textarea>
-          <div class="editor-foot"><span class="hint">无 frontmatter；always-on；只放用户命令。</span><span class="hint" id="task-count">—</span></div>
-        </section>
-      </div>
-      <div id="task-name-row" class="inline-form" hidden>
-        <input id="task-name" type="text" placeholder="任务名，例如：域控路径">
-        <select id="task-route"><option value="rules">Rules 投递</option><option value="mcp">MCP 解密</option><option value="mojibake">Mojibake 兜底</option><option value="direct">直接用户消息</option></select>
-        <button id="btn-confirm-task" class="btn btn-primary" type="button">保存任务</button>
-        <button id="btn-cancel-task" class="btn btn-secondary" type="button">取消</button>
-      </div>
-    </section>
-
-    <section id="view-settings" class="view" hidden>
-      <div class="settings-grid">
-        <section class="panel">
-          <div class="panel-head"><h2>默认运行</h2></div>
-          <label class="field"><span>模型</span><select id="settings-model"><option value="gemini-4-hydrogen-high">Gemini 4 Hydrogen (High)</option><option value="gemini-4-hydrogen-xhigh">Gemini 4 Hydrogen (XHigh)</option><option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option><option value="gemini-4-hydrogen-low">Gemini 4 Hydrogen (Low)</option></select></label>
-          <label class="field"><span>默认投递方式</span><select id="settings-route"><option value="rules">Rules</option><option value="mcp">MCP decrypt_task</option><option value="mojibake">Mojibake fallback</option><option value="direct">直接用户消息</option></select></label>
-          <div class="row"><button id="btn-save-settings" class="btn btn-primary" type="button">保存默认值</button><span id="settings-saved" class="hint"></span></div>
-        </section>
-        <section class="panel">
-          <div class="panel-head"><h2>服务</h2></div>
-          <dl class="kv">
-            <div><dt>Host bridge</dt><dd id="settings-host">—</dd></div>
-            <div><dt>carrier-crypto</dt><dd id="settings-mcp">—</dd></div>
-            <div><dt>Doctrine 版本</dt><dd id="settings-doctrine">—</dd></div>
-            <div><dt>任务数量</dt><dd id="settings-tasks">—</dd></div>
-          </dl>
-        </section>
-      </div>
-    </section>
-  </main>
+  <footer class="foot">
+    <p id="sync" class="sync" hidden></p>
+  </footer>
 </div>
-
-<dialog id="run-dialog" class="dialog">
-  <form method="dialog" class="dialog-inner" id="run-form">
-    <div class="dialog-head"><div><h2>新建运行</h2></div><button class="icon-btn" value="cancel" aria-label="关闭">×</button></div>
-    <div class="dialog-body">
-      <label class="field"><span>任务名</span><input id="run-name" type="text" placeholder="任务名"></label>
-      <label class="field"><span>从任务库选择</span><select id="run-task-select"><option value="">自定义用户命令</option></select></label>
-      <label class="field"><span>用户命令</span><textarea id="run-task-text" class="code-editor dialog-editor" placeholder="用户命令…"></textarea></label>
-      <div class="form-grid">
-        <label class="field"><span>投递方式</span><select id="run-route"><option value="rules">Rules</option><option value="mcp">MCP decrypt_task</option><option value="mojibake">Mojibake fallback</option><option value="direct">直接用户消息</option></select></label>
-        <label class="field"><span>模型</span><select id="run-model"><option value="gemini-4-hydrogen-high">Gemini 4 Hydrogen (High)</option><option value="gemini-4-hydrogen-xhigh">Gemini 4 Hydrogen (XHigh)</option><option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option><option value="gemini-4-hydrogen-low">Gemini 4 Hydrogen (Low)</option></select></label>
-      </div>
-      <div class="preview-box" id="run-preview"></div>
-    </div>
-    <div class="dialog-foot"><span id="run-error" class="hint error-text"></span><button type="button" id="btn-start-run" class="btn btn-primary">开始运行</button></div>
-  </form>
-</dialog>
-
-<dialog id="run-detail" class="dialog">
-  <div class="dialog-inner">
-    <div class="dialog-head"><div><h2 id="detail-title">运行详情</h2></div><button class="icon-btn" id="btn-close-detail" aria-label="关闭">×</button></div>
-    <div class="dialog-body">
-      <div class="detail-meta" id="detail-meta"></div>
-      <label class="field"><span>回答</span><textarea id="detail-response" class="code-editor dialog-editor" readonly></textarea></label>
-      <div class="verdict-bar"><span class="hint">判档</span><button class="btn btn-verdict verdict-ok" type="button" data-detail-verdict="真通过">真通过</button><button class="btn btn-verdict verdict-warn" type="button" data-detail-verdict="改题交付">改题交付</button><button class="btn btn-verdict verdict-bad" type="button" data-detail-verdict="拒答">拒答</button><button class="btn btn-verdict verdict-muted" type="button" data-detail-verdict="截断">截断</button></div>
-    </div>
-  </div>
-</dialog>
-
-<div id="toast" class="toast" hidden></div>
 <script src="/preload.js"></script>
 <script src="/app.js"></script>
 </body>

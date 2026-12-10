@@ -20,5 +20,15 @@
         "timeout": 10
       }
     ]
+  },
+  "carrier-tokenize": {
+    "enabled": false,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python ./hooks/preinvoke_token.py",
+        "timeout": 60
+      }
+    ]
   }
 }

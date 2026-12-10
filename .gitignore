@@ -12,6 +12,8 @@ hook-stop.jsonl
 # 运行时 / 证据（开源卫生：不入库）
 sidecars/dashboard/verdicts.jsonl
 sidecars/dashboard/data/
+# 面板按用户选择生成的交付规则；入库会让所有人拿到提交者最后选的模式
+rules/carrier-delivery.md
 helmd-cases/
 .mitmproxy/
 *.mitm
