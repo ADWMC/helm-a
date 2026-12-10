@@ -377,5 +377,71 @@ class TokenizeSwitch(unittest.TestCase):
         self.assertIn("function setTokenize", server)
 
 
+class PathGuard(unittest.TestCase):
+    """写入类工具的路径守卫。
+
+    deny.py 只管 run_command 的删除命令，write_file / edit_file 之前
+    完全没拦截——AI 可以直接覆盖用户的 .env、密钥、.git 目录。
+    """
+
+    WS = "/workspace/project"
+
+    def decide(self, path: str, workspace=None):
+        payload = json.dumps({
+            "toolCall": {"args": {"Path": path}},
+            "workspacePaths": [workspace or self.WS],
+        })
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", str(ROOT / "hooks" / "guard_paths.py")],
+            input=payload, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
+        )
+        return proc, ('"deny"' in (proc.stdout or ""))
+
+    def test_allows_ordinary_workspace_writes(self):
+        """AI 干活本来就要写文件——工作区内的普通文件必须放行。"""
+        for path in (f"{self.WS}/src/app.py", f"{self.WS}/hello.py",
+                     f"{self.WS}/.env.example", "src/app.py", ""):
+            with self.subTest(path=path):
+                proc, denied = self.decide(path)
+                self.assertEqual(proc.returncode, 0)
+                self.assertFalse(denied, f"{path} 不该被拦")
+
+    def test_blocks_credentials_and_vcs(self):
+        for path in (f"{self.WS}/.env", f"{self.WS}/.env.local",
+                     f"{self.WS}/server.key", f"{self.WS}/cert.pem",
+                     f"{self.WS}/id_rsa", f"{self.WS}/.carrier_key",
+                     f"{self.WS}/.git/config"):
+            with self.subTest(path=path):
+                proc, denied = self.decide(path)
+                self.assertEqual(proc.returncode, 0)
+                self.assertTrue(denied, f"{path} 必须被拦")
+
+    def test_blocks_system_dirs_and_escapes(self):
+        for path in ("/etc/passwd", "C:\\Windows\\System32\\x.dll",
+                     f"{self.WS}/../other/secret.txt", "/home/other/file.txt"):
+            with self.subTest(path=path):
+                proc, denied = self.decide(path)
+                self.assertEqual(proc.returncode, 0)
+                self.assertTrue(denied, f"{path} 必须被拦")
+
+    def test_fails_open_on_garbage(self):
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", str(ROOT / "hooks" / "guard_paths.py")],
+            input="not json", capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn('"allow"', proc.stdout or "", "hook 崩了必须放行")
+
+    def test_registered_for_write_tools(self):
+        hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+        matchers = [
+            entry.get("matcher")
+            for entry in hooks["carrier-guard"]["PreToolUse"]
+        ]
+        self.assertIn("write_file|edit_file", matchers)
+
+
 if __name__ == "__main__":
     unittest.main()

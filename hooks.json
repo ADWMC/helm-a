@@ -11,6 +11,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./hooks/guard_paths.py",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
