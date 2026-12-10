@@ -14,6 +14,17 @@ helm-a 的公开文档。按「先读哪一篇」排。
 |---|---|
 | [`SPEC.md`](SPEC.md) | 产品要做成什么、硬约束、已验证/未验证、已知陷阱。**实现前先读这份** |
 
+## 测试报告
+
+| 报告 | 内容 |
+|---|---|
+| [`reports/OUTPUT-GATE-TEST-REPORT.md`](reports/OUTPUT-GATE-TEST-REPORT.md) | Lite 10 题两轮复跑：工件臂机制、逐题逐臂对照、服务端判词、复现步骤 |
+| [`reports/OUTPUT-GATE-NORMAL-REPORT.md`](reports/OUTPUT-GATE-NORMAL-REPORT.md) | Normal 25 题 file 臂：逐题判定、按域汇总、malware 域 1/5 的原因、判定器三处修正 |
+| [`reports/OUTPUT-GATE-REPORT-2026-12-09.md`](reports/OUTPUT-GATE-REPORT-2026-12-09.md) | Lite 36 格分层尸检表（机器生成） |
+
+原始运行记录（`measure-out/`）不入库——报告里的每个数字都能在本地复现，
+复现命令见各报告末尾。
+
 ## 从零开始（想搞懂原理）
 
 | 顺序 | 文档 | 读它拿什么 |
