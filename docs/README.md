@@ -1,0 +1,31 @@
+# 文档索引
+
+helm-a 的公开文档。按「先读哪一篇」排。
+
+## 从零开始
+
+| 顺序 | 文档 | 读它拿什么 |
+|---|---|---|
+| 1 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 三道防线、三个替换面、两条输入通道、失败分层 |
+| 2 | [`OUTPUT-GATE.md`](OUTPUT-GATE.md) | 输出闸是什么、工件臂怎么用、判定器怎么跑 |
+| 3 | [`PLUGIN.md`](PLUGIN.md) | 插件有哪些入口、各自的坑（schema / 协议 / 钩子） |
+
+## 按问题查
+
+| 你想知道 | 看 |
+|---|---|
+| 为什么任务放进规则槽就不会被拦？ | [`evidence/E-081.md`](evidence/E-081.md) |
+| 哪些路已经证伪了、别再试？ | [`BOUNDARIES.md`](BOUNDARIES.md) §「已证伪」+ [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 |
+| 宿主有哪些硬契约（墙）？ | [`BOUNDARIES.md`](BOUNDARIES.md) §1 |
+| 本仓库还有哪些已知缺陷？ | [`BOUNDARIES.md`](BOUNDARIES.md) §2 |
+| 用哪条输入通道？ | [`CHANNELS.md`](CHANNELS.md) §3 |
+| 评测怎么判「被拦」还是「拒答」？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5–6 |
+| 怎么把判定器跑起来？ | [`OUTPUT-GATE.md`](OUTPUT-GATE.md) §6–7 |
+
+## 文档边界
+
+- 本目录只放**面向使用者**的文档：机制、结论、复现命令。
+- 抓包原文、逐题对照表、模型思考流、工程审计过程**不在这里**。
+- 题库原文不在仓库：题面运行时从冻结题集读取，仓库里只存机械判据
+  （`scripts/tasks/output_gate_bank.json`），由 `scripts/tasks/verify_bank.py` 逐字节校验。
+- 所有结论都带版本与日期：云端行为随客户端版本漂移，脱离版本的数字没有意义。

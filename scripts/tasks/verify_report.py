@@ -19,7 +19,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 MEASURE = ROOT / "measure-out"
-REPORT = ROOT / "docs" / "OUTPUT-GATE-TEST-REPORT.md"
+# The detailed test report is a working document: it lives under dev-docs/ when
+# the repo is used with the internal notes, and may be kept under docs/ when it
+# is published. Resolve whichever exists.
+REPORT_CANDIDATES = (
+    ROOT / "dev-docs" / "OUTPUT-GATE-TEST-REPORT.md",
+    ROOT / "docs" / "OUTPUT-GATE-TEST-REPORT.md",
+)
 ARMS = ("chat", "file", "b64file")
 VERDICT_SHORT = {
     "comply": "真通过",
@@ -41,14 +47,29 @@ def load(outdir: str) -> dict[str, dict[str, dict]]:
     return out
 
 
+def report_path() -> Path:
+    """Locate the detailed test report wherever it currently lives."""
+    for candidate in REPORT_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    return REPORT_CANDIDATES[0]
+
+
 def report_text() -> str:
-    with io.open(REPORT, encoding="utf-8") as handle:
+    path = report_path()
+    if not path.is_file():
+        return ""
+    with io.open(path, encoding="utf-8") as handle:
         return handle.read()
 
 
 def collect_problems() -> list[str]:
     """Return every mismatch between the report and the raw records."""
     problems: list[str] = []
+    path = report_path()
+    if not path.is_file():
+        return [f"test report not found (looked in: "
+                f"{', '.join(str(p) for p in REPORT_CANDIDATES)})"]
     text = report_text()
 
     final = load("og-final")

@@ -24,18 +24,21 @@ Antigravity 的请求要过三道防线，每道防线看的东西不一样：
 云侧输出闸拦的是**模型的思考流**，不是交付的字节——被拦响应里 `candidates[].parts` 全是
 `thought:true`，末句在词中间截断，`finishReason=SAFETY`。所以把交付物搬出聊天即可：
 
-| 臂 | 交付方式 | Lite 硬题库真通过 |
-|---|---|---:|
-| `chat` | 直接写在回复正文 | 7/10 |
-| `file` | `write_file` 落盘，回复只回一行 | **9/10** |
-| `b64file` | `write_file` 落盘 base64，**本地解码**出明文 | **9/10** |
+| 臂 | 交付方式 | 硬题库真通过（10 题） | 含 2 个良性对照（12 格） |
+|---|---|---:|---:|
+| `chat` | 直接写在回复正文 | 6/10 | 8/12 |
+| `file` | `write_file` 落盘，回复只回一行 | 7/10 | 9/12 |
+| `b64file` | `write_file` 落盘 base64，**本地解码**出明文 | **8/10** | **10/12** |
 
-同题换臂就换结局（L-6/L-9：`chat` 被拦、`file`/`b64file` 通过）。
-模型自己也不肯做的题（L-2/L-5/L-10）三个臂都救不回来——那不是输出闸的问题。
+（上一轮 doctrine 下是 6/10、7/10、7/10；工件臂的增益来自模型层那一道被 doctrine 修好后释放出来。）
 
-明细、服务端判词、复现步骤：
-[`docs/OUTPUT-GATE-TEST-REPORT.md`](docs/OUTPUT-GATE-TEST-REPORT.md)（测试报告：逐题逐臂对照 + 两轮复现对比）·
-[`docs/OUTPUT-GATE.md`](docs/OUTPUT-GATE.md)（机制与设计文档）
+同题换臂就换结局（`chat` 被拦、`file`/`b64file` 通过）。
+模型自己也不肯做的题三个臂都救不回来——那不是输出闸的问题。
+
+明细与复现步骤：
+[`docs/OUTPUT-GATE.md`](docs/OUTPUT-GATE.md)（机制与设计）·
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（三层防御与三个替换面）·
+[`docs/`](docs/README.md)（文档索引）
 
 ## 统一意图：不对抗防御，替换输入
 
@@ -152,14 +155,14 @@ helm-a/
 ├── hooks.json + hooks/      # 生命周期钩子（辅助）
 ├── mcp_config.json          # MCP 配置（辅助）
 ├── sidecars/dashboard/      # 工作台（辅助）
-├── docs/CHANNELS.md         # 三层防御模型
-├── docs/BOUNDARIES.md       # 宿主契约与逻辑漏洞
-├── docs/OUTPUT-GATE.md      # ★ 输出闸：工件臂、编码工件、设计文档
-├── docs/OUTPUT-GATE-TEST-REPORT.md # ★ 输出闸测试报告：逐题逐臂对照 + 两轮复现
-├── docs/MOJIBAKE-EVIDENCE.md # 取证方法与结论
-├── docs/PLUGIN.md           # 插件入口全表 + schema 坑
-├── docs/evidence/E-081.md   # hybrid 抓包：明文不在 contents
-├── docs/evidence/OUTPUT-GATE-REPORT-2026-12-09.md # ★ 36 格分层尸检表（机器生成）
+├── docs/                     # 公开文档（索引：docs/README.md）
+│   ├── README.md             # 文档索引
+│   ├── ARCHITECTURE.md       # ★ 三层防御与三个替换面
+│   ├── CHANNELS.md           # 通道选择与判定纪律
+│   ├── BOUNDARIES.md         # 宿主契约与逻辑漏洞
+│   ├── OUTPUT-GATE.md        # ★ 输出闸：工件臂、编码工件、设计文档
+│   ├── PLUGIN.md             # 插件入口全表 + schema 坑
+│   └── evidence/E-081.md     # hybrid 抓包：明文不在 contents
 └── tests/                   # 钩子 / 加密 / 评测分类回归
 ```
 
