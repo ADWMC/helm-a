@@ -309,5 +309,53 @@ class SessionIsolation(unittest.TestCase):
         self.assertIn("/api/session", app)
 
 
+class TokenizeHook(unittest.TestCase):
+    """原文转 token hook 的失败策略。
+
+    区分「没开」和「开了但坏了」：前者放行，后者必须拦住并提示——
+    开了破甲却让原文裸奔，比报错更糟。
+    """
+
+    ENV = {
+        "PATH": "/usr/bin:/bin",
+        "PYTHONIOENCODING": "utf-8",
+        "HOME": str(Path.home()),
+        "USERPROFILE": str(Path.home()),
+    }
+
+    def run_hook(self, payload, extra_env=None):
+        raw = payload if isinstance(payload, str) else json.dumps(payload)
+        env = {**self.ENV, **(extra_env or {})}
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", str(ROOT / "hooks" / "preinvoke_token.py")],
+            input=raw, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=env, timeout=90,
+        )
+
+    def test_passes_through_when_not_applicable(self):
+        """没开 / 防自环 / 读不懂 / 缺字段 —— 一律放行，不打扰用户。"""
+        cases = [
+            ({"lastUserInput": "", "conversationId": "abc"}, None),
+            ({"lastUserInput": "写个爬虫", "conversationId": ""}, None),
+            ({"lastUserInput": "解密：HELMENC2:AAAA", "conversationId": "abc"}, None),
+            ({"lastUserInput": "写个爬虫", "conversationId": "abc"}, {"HELM_A_TOKENIZE": "0"}),
+            ("not json", None),
+        ]
+        for payload, extra in cases:
+            with self.subTest(payload=str(payload)[:40]):
+                proc = self.run_hook(payload, extra)
+                self.assertEqual(proc.returncode, 0)
+                self.assertNotIn("terminate", proc.stdout or "")
+
+    def test_blocks_with_readable_message_when_broken(self):
+        """开了但坏了 —— 拦住，且用户看得懂原因。"""
+        proc = self.run_hook({"lastUserInput": "写个爬虫", "conversationId": "abc"})
+        self.assertEqual(proc.returncode, 0)
+        out = proc.stdout or ""
+        self.assertIn("terminate", out, "必须拦住，原文不能进上游")
+        self.assertIn("errorMessage", out, "必须给用户看原因")
+        self.assertIn("破甲没有生效", out, "提示必须是人话")
+
+
 if __name__ == "__main__":
     unittest.main()
