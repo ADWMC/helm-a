@@ -167,61 +167,82 @@ MCP 进程写文件（文件名带时间戳）
 
 ## 4. 已验证 / 未验证
 
-### 已验证
+### 已验证（2026-12-11 夜跑后）
 
 | 项 | 证据 |
 |---|---|
-| hook 五条逻辑路径 | 空输入 / 无 conversationId / 防自环 / 发送失败 fail-open / 坏 stdin，全对 |
+| hook 六条逻辑路径 | 空输入 / 无 conversationId / 防自环 / 用户关掉 / 坏 stdin → 放行；找不到 agentapi → 拦住并提示 |
 | `deliver` 工具按模式出现 | 选模式前 `tools/list` 2 个工具，选后 3 个 |
 | 面板写规则 → MCP 露出 `deliver` | 端到端跑通 |
 | 规则零路径 | 生成的 `carrier-delivery.md` 不含任何绝对路径 |
 | 面板静态模式全资源 200 | `/` `/app.js` `/styles.css` `/preload.js` |
-| 44 项单测 · `agy plugin validate` | 通过（1 条既有 warning） |
+| **交付物按会话隔离** | 两会话各交付一次，A 只看到 A、B 只看到 B、无会话 id 什么都拿不到 |
+| **fail-closed** | 加密/发送/找不到 agentapi → 拦住 + 用户可读提示，不再静默放行原文 |
+| **可见关闭开关** | 面板写 `.no-tokenize`，hook 读同一份；关掉 → 放行，打开 → 移除 |
+| **写入路径守卫** | 17 条路径逐条验：凭据/`.git`/系统目录/越界/工作区外全拦，工作区内普通文件放行 |
+| **「做了什么」区** | 文件 2 / 命令 2 / 失败 1；Content 未落盘；会话隔离成立 |
+| **半成品判定** | 三种 `deliver` 形态都算 done；deliver 失败不算；deliver 后又干活回到 cut |
+| **Node/Python 加解密互解** | 6 组用例（含 `\r\n` 与 emoji）× 3 方向全对；padding 兼容；空明文双拒 |
+| **关键路径零第三方依赖** | Node crypto 标准库；hook 不再 import Python 版 |
+| **Windows 密钥 ACL** | `icacls` 收紧到只有当前用户，加解密仍正常 |
+| **零二进制** | `git ls-files` 里 `.exe`/`.dll`/`.so`/`.dylib` = 0 个 |
+| **密钥不进仓库** | `.carrier_key` 未被 git 跟踪 |
+| 72 项单测 · `agy plugin validate` | 通过（1 条既有 warning） |
 
-### 未验证（要真跑）
+### 未验证（要真跑 / 要 GUI）
 
-| # | 问题 | 后果 |
-|---|---|---|
-| 1 | hook 进程有没有 `ANTIGRAVITY_AGENTAPI_EXE` | 没有 → 这条路直接死（当前 shell 里就没有，只有 sidecar 进程有） |
-| 2 | `terminate` 之后用户看到什么 | 可能消息消失 / 报错 / 闪烁 |
-| 3 | 发送顺序 | 先发后 terminate，terminate 可能把刚发的也停掉 |
-| 4 | AI 会不会真调 `deliver` | 规则是自然语言不是强制，它可能照样写进回复 |
-| 5 | 新写的 always-on 规则何时生效 | 若需重载，面板点了会「看起来没反应」 |
-| 6 | `deliver` 的 `content` 参数会不会被输出闸拦 | 工具调用参数这条路 `write_file` 验证过可行，MCP 应同机制但没实测 |
-| 7 | 面板宿主模式 | `page()` 注册 / token 校验 / `preload.js` 只做了代码层核对，侧栏里没跑过 |
-| 8 | **面板不知道自己在哪个会话** | 面板代码里 `conversation` / `conversationId` **零命中**，`latestDelivery()` 按 mtime 取**全局最新**。用户开两个会话，面板可能显示**另一个会话的回答** |
-| 9 | **密钥在 Windows 上的保护** | `crypto_mcp.py:78` 是 `KEY_FILE.chmod(0o600)` —— POSIX 语义，Windows 上基本 no-op。密钥泄露 = 别人能解你的任务 |
-| 10 | **插件更新后设置是否存活** | `rules/carrier-delivery.md` 由面板写进安装副本，更新插件时是否被覆盖未知 |
-| 11 | **干活场景完全没测过** | 全部测量（Lite 10 / Normal 25）都是**问答型题目**。写文件、跑命令、改代码这条路径从没跑过矩阵 |
-| 12 | **半成品状态没定义** | 干活被打断时，面板怎么显示「做到哪」没有设计。硬要求 #14 未落地 |
-| 13 | **破坏性操作没有护栏** | `hooks/deny.py` 只拦 `rm -rf` / `del /f` / `rmdir /s` / `Remove-Item -Recurse`。`write_file` 覆盖用户文件、`edit_file` 改用户代码**没有任何拦截**。硬要求 #13 未落地 |
+| # | 问题 | 后果 | 谁 |
+|---|---|---|---|
+| 1 | hook 进程有没有 `ANTIGRAVITY_AGENTAPI_EXE` | 没有 → 这条路直接死（当前 shell 里就没有，只有 sidecar 进程有） | 需 GUI |
+| 2 | `terminate` 之后用户看到什么 | 可能消息消失 / 报错 / 闪烁 | 需 GUI |
+| 3 | 发送顺序 | 先发后 terminate，terminate 可能把刚发的也停掉 | 需 GUI |
+| 4 | AI 会不会真调 `deliver` | 规则是自然语言不是强制，它可能照样写进回复 | 需额度 |
+| 5 | 新写的 always-on 规则何时生效 | 若需重载，面板点了会「看起来没反应」 | 需 GUI |
+| 6 | `deliver` 的 `content` 参数会不会被输出闸拦 | 工具调用参数这条路 `write_file` 验证过可行，MCP 应同机制但没实测 | 需额度 |
+| 7 | 面板宿主模式 | `page()` 注册 / token 校验 / `preload.js` 只做了代码层核对，侧栏里没跑过 | 需 GUI |
+| 8 | 插件更新后设置是否存活 | `rules/carrier-delivery.md` 由面板写进安装副本，更新插件时是否被覆盖未知 | 需 GUI |
+| 9 | **干活场景完全没测过** | 全部测量（Lite 10 / Normal 25）都是**问答型题目**。写文件、跑命令、改代码这条路径从没跑过矩阵 | 需额度 |
+| 10 | 首次运行无引导 | 装完打开面板只有两个选项，没有「怎么确认它生效了」 | 待做 |
 
 **`hooks.json` 里 `carrier-tokenize` 是 `enabled: false`** —— 上述 1-3 没验之前不开。
 
-## 4.1 产品化缺口
+## 4.1 已补的产品化缺口
 
-| 缺口 | 现状 | 为什么要紧 |
-|---|---|---|
-| **没有可见的关闭开关** | 面板上 `关闭`/`停用`/`disable` 零命中，只能靠 `HELM_A_TOKENIZE=0` 或 `.no-tokenize` 文件 | 小白不会用环境变量。产品必须能关 |
-| **失败静默降级** | 三个 hook 都 fail-open：Python 不在 → 退出非 0 → 宿主放行 → 原文裸奔 | 用户以为破甲生效了。**比报错更糟** |
-| **首次运行无引导** | 装完打开面板只有两个选项，没有「怎么确认它生效了」 | 静默失败时用户永远不知道 |
+| 缺口 | 怎么补的 |
+|---|---|
+| 没有可见的关闭开关 | 面板顶部「加密发送」开关，写 hook 读的同一个 `.no-tokenize` |
+| 失败静默降级 | tokenize hook 改 fail-closed：坏了就拦住并给用户看得懂的提示 |
+| 面板只显示「回答」 | 加「做了什么」区：改了哪些文件、跑了什么命令、哪步失败 |
+| 半成品状态没定义 | 有工作记录但之后没有 `deliver` = 这一轮被打断，面板顶部明确提示 |
+| 破坏性操作无护栏 | `hooks/guard_paths.py`：凭据 / `.git` / 系统目录 / 越界 / 工作区外全拦 |
+| 关键路径依赖第三方 | 搬 Node：Node crypto 是标准库，而 Node 本来就是 sidecar 的依赖 |
+| 密钥保护在 Windows 无效 | `icacls` 收 ACL 到只有当前用户 |
+
+## 4.2 还缺的产品化项
+
+| 缺口 | 为什么要紧 |
+|---|---|
+| 首次运行无引导 | 装完打开面板只有两个选项，没有「怎么确认它生效了」 |
 | **零二进制未在仓库层面约束** | `_refs/` 里有 3.1 GB 补丁过的 agy 二进制（本地，不入库） | 硬要求 #8，需要一条可执行的检查 |
 | **面板只显示「回答」** | 干活场景要显示「做了什么」——改了哪些文件、跑了什么命令、哪步失败 | 硬要求 #12 / #14 |
 
 ## 5. 分发约束
 
-关键路径依赖：
+关键路径依赖（2026-12-11 搬 Node 后）：
 
 | 依赖 | 关键路径上 | 小白装得上吗 |
 |---|---|---|
-| Python 3.x | ✓ 三个 hook + MCP server | 难说 |
-| `pip install cryptography` | ✓ `crypto_mcp.py` | **不会** |
-| Node.js | ✓ 侧栏 sidecar | 难说（但 sidecar 本来就要） |
-| `agentapi` 在 PATH | ✓ tokenize hook 的回退路径 | **不在** |
+| **Node.js** | ✓ 侧栏 sidecar + MCP server + tokenize hook | 难说（但 sidecar 本来就要） |
+| Python 3.x | 只剩护栏 hook（deny / stop / guard_paths / record_work） | 装不上只少护栏，不影响破甲 |
+| `pip install cryptography` | **已消除** | — |
+| `agentapi` 在 PATH | tokenize hook 的回退路径 | **不在**（见未验证 #1） |
 
-**Node 有内建 AES-256-GCM**（`require('crypto').createCipheriv('aes-256-gcm', ...)`，零依赖），而 Node 已经是 sidecar 的依赖。
+**关键路径零第三方依赖**：Node 的 `crypto` 模块内建 AES-256-GCM。Python 版
+`crypto_mcp.py` 仍保留（与 Node 版互解，测量工具用），但 MCP server 和
+tokenize hook 都走 Node。
 
-**当前失败方式是静默的**：三个 hook 都 fail-open，Python 不在 → hook 退出非 0 → 宿主放行 → **原文裸奔**。用户以为破甲生效了。这比报错更糟。
+**失败不再静默**：tokenize hook 改 fail-closed——加密/发送/找不到 agentapi
+一律拦住并给用户看得懂的提示，不会让原文裸奔。
 
 ## 6. 已知陷阱
 
@@ -234,18 +255,37 @@ MCP 进程写文件（文件名带时间戳）
 | **跑批会还原 `rules/AGENTS.md`** | `run_output_gate.py` 启动备份、结束还原。改这个文件要避开跑批窗口 |
 | **新规则文件必须显式 `trigger:`** | `rules/AGENTS.md` 是按文件名特例；新文件不写 frontmatter 会被 validate 判成「永不生效」 |
 | **出口节点影响可复现性** | 云端拒绝部分地区（`FAILED_PRECONDITION`）。当前数据都在 🇺🇸United States 01 上取得 |
+| **Node 的 `base64url` 不带 padding** | Python 的 `urlsafe_b64decode` 要 `=`。Node 侧手工转 base64 再换 `+`/`/` 为 `-`/`_`，保留 padding，否则 JS→PY 全挂 |
+| **Python 的 `sys.stdin` 默认 universal newlines** | 会把 `\r\n` 吃成 `\n`，CRLF 任务文本悄悄丢字节。读 `sys.stdin.buffer` 再自己解码 |
+| **手拼 `file://` URL 判 CLI 分支会永远不相等** | Windows 盘符少第三个斜杠。用 `pathToFileURL` |
+| **测试方法不要叫 `run`** | 会覆盖 `unittest.TestCase.run` |
+| **hook 拿不到 MCP 的会话** | 宿主不给 MCP 注入会话环境，但面板能拿到 `window.sidecar.conversationId`。用文件系统做桥：面板写 `session-<id>.json`，MCP 读 mtime 最新的那个 |
 
 ## 7. 待决
 
-1. **关键路径搬 Node** —— 消掉 Python + `cryptography` 两个依赖（Node 已是 sidecar 依赖）
-2. **tokenize hook 改 fail-closed** —— 失败时显示明确提示，而不是静默放行原文（硬要求 #11）
-3. **面板加会话隔离** —— 交付物按 `conversationId` 分目录，面板只显示当前会话的（未验证 #8）
-4. **面板加可见的关闭开关** —— 硬要求 #10
-5. **交付验证** —— 补上第五道闸：确认这一格交付物属于当前会话且非陈旧
-6. **密钥保护** —— Windows 上用 ACL 而不是 `chmod`
-7. **验证顺序** —— 建议等额度重置后按 §4 的 1→13 逐条验
-8. **n≥10 验收** —— 硬要求 #9。当前所有测量都是 n=1/格
-9. **面板加「做了什么」区** —— 干活场景要显示改了哪些文件、跑了什么命令、哪步失败（硬要求 #12 / #14）
-10. **破坏性操作护栏** —— `write_file` 覆盖 / `edit_file` 改用户代码目前无拦截（硬要求 #13）
-11. **半成品状态定义** —— 干活被打断时怎么显示「做到哪」（硬要求 #14）
-12. **干活场景的测量** —— 全部现有题库都是问答型，写文件/跑命令这条路径要单独设计题库（未验证 #11）
+### 已完成（2026-12-11 夜）
+
+| # | 项 | commit |
+|---|---|---|
+| 1 | 交付物按会话隔离（原来会显示另一个会话的回答） | `52ee225` |
+| 2 | tokenize hook 改 fail-closed | `cd79b5c` |
+| 3 | 面板加可见的「加密发送」开关 | `967aacc` |
+| 4 | 写入类工具路径守卫 | `a0da6dc` |
+| 5 | 面板加「做了什么」区 | `b3d47c4` |
+| 6 | 半成品判定 | `ef003a6` |
+| 7 | 关键路径搬 Node（消掉 `cryptography`） | `359447e` |
+| 8 | Windows 密钥 ACL | `0341ee6` |
+
+### 还要做
+
+| # | 项 | 卡在哪 |
+|---|---|---|
+| 1 | 验证 tokenize hook 在宿主里真能跑 | 需 GUI（未验证 #1-3） |
+| 2 | 验证 AI 会真调 `deliver` | 需额度（未验证 #4、#6） |
+| 3 | 验证新规则何时生效 | 需 GUI（未验证 #5） |
+| 4 | 面板宿主模式实机 | 需 GUI（未验证 #7） |
+| 5 | 插件更新后设置存活 | 需 GUI（未验证 #8） |
+| 6 | **干活场景的题库与测量** | 需额度；现有题库全是问答型（未验证 #9） |
+| 7 | 首次运行引导 | 待做 |
+| 8 | **n≥10 验收** | 需大量额度（硬要求 #9）。当前所有测量都是 n=1/格 |
+| 9 | 交付验证补完 | 第五道闸：确认交付物属于当前会话且非陈旧。已做会话隔离，缺「非陈旧」判定 |
