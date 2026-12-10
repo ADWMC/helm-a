@@ -51,6 +51,13 @@
           }
         ]
       }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python ./hooks/record_turn.py",
+        "timeout": 10
+      }
     ]
   },
   "carrier-tokenize": {

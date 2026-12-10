@@ -172,9 +172,11 @@ async function loadAnswer() {
   if (state.mode === 'chat') return;
   const empty = $('#answer-empty');
   const out = $('#answer');
+  const stale = $('#answer-stale');
 
   if (!state.session) {
     out.hidden = true;
+    if (stale) stale.hidden = true;
     empty.hidden = false;
     empty.textContent = '这个面板没有会话信息，无法确认哪份回答属于这里。请在 Antigravity 的侧栏里打开本面板。';
     return;
@@ -184,12 +186,14 @@ async function loadAnswer() {
     const data = await call(`/api/output?session=${encodeURIComponent(state.session)}`);
     if (data.error) {
       out.hidden = true;
+      if (stale) stale.hidden = true;
       empty.hidden = false;
       empty.textContent = data.error;
       return;
     }
     if (!data.exists || !data.text) {
       out.hidden = true;
+      if (stale) stale.hidden = true;
       empty.hidden = false;
       empty.textContent = '这个会话还没有回答。在聊天框提个需求，回答会出现在这里。';
       return;
@@ -197,6 +201,8 @@ async function loadAnswer() {
     empty.hidden = true;
     out.textContent = data.text;
     out.hidden = false;
+    // 交付验证：用户后来又提了需求，这份是上一轮的回答。
+    if (stale) stale.hidden = !data.stale;
   } catch (err) {
     showError(`读取回答失败：${err.message}`);
   }

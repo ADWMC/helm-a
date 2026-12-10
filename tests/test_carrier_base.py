@@ -641,5 +641,59 @@ class CryptoInterop(unittest.TestCase):
         self.assertIn("/inheritance:r", source, "必须去掉继承的权限")
 
 
+class DeliveryVerification(unittest.TestCase):
+    """第五道闸「交付验证」：交付物是这一轮的还是上一轮的。
+
+    会话隔离只解决「属于哪个会话」，不解决「是不是这一轮」。用户接着提了
+    新需求，面板还把旧回答摆在眼前，小白会以为那就是刚才那次的答案。
+    """
+
+    def test_turn_hook_records_only_timestamp_and_length(self):
+        mod = load("record_turn", "hooks/record_turn.py")
+        record = mod.build_record({"lastUserInput": "帮我重构这个模块"})
+        self.assertIsNotNone(record)
+        self.assertIn("ts", record)
+        self.assertIn("len", record)
+        self.assertNotIn("帮我重构这个模块", json.dumps(record, ensure_ascii=False),
+                         "turn 日志不许记用户原文")
+
+    def test_turn_hook_skips_our_own_token_message(self):
+        """tokenize 自己发的 token 会再次触发 PreInvocation，那不是用户新需求。"""
+        mod = load("record_turn", "hooks/record_turn.py")
+        self.assertIsNone(mod.build_record({
+            "lastUserInput": "请调用 carrier-crypto 解密这个 token：HELMENC2:AAAA 然后执行。",
+        }))
+
+    def test_turn_hook_skips_empty(self):
+        mod = load("record_turn", "hooks/record_turn.py")
+        self.assertIsNone(mod.build_record({"lastUserInput": "   "}))
+
+    def test_panel_flags_stale_delivery(self):
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("function latestTurnTs(session)", server)
+        self.assertIn("const stale = lastTurn > deliveredAt", server)
+        app = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("answer-stale", app)
+        html = (ROOT / "sidecars" / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="answer-stale"', html)
+        self.assertIn("这是上一轮的回答", html)
+
+    def test_turn_hook_is_registered(self):
+        """PreInvocation 是扁平 handler 数组，没有 hooks 包装层。
+
+        官方文档：SessionStart / PreInvocation / PostInvocation / Stop 的结构
+        比 PreToolUse 简单——handler 直接挂在事件键下，matcher 被忽略。
+        """
+        hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+        entries = hooks["carrier-guard"].get("PreInvocation") or []
+        commands = []
+        for entry in entries:
+            commands.append(entry.get("command"))
+            for inner in entry.get("hooks", []) or []:
+                commands.append(inner.get("command"))
+        self.assertTrue(any("record_turn.py" in (c or "") for c in commands),
+                        f"record_turn.py 必须注册在 PreInvocation，实际 {commands}")
+
+
 if __name__ == "__main__":
     unittest.main()

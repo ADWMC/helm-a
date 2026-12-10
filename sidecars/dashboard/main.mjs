@@ -241,6 +241,26 @@ function readWork(session) {
   return { session: want, files, commands, failed, state };
 }
 
+// 最新一轮用户提问的时间戳（秒）。record_turn.py 只记 ts 和长度，不记内容。
+function latestTurnTs(session) {
+  const want = safeSessionId(session);
+  if (!want) return 0;
+  const path = join(DATA_DIR, `turn-${want}.jsonl`);
+  if (!existsSync(path)) return 0;
+  let newest = 0;
+  for (const line of readText(path).split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const rec = JSON.parse(line);
+      const ts = Number(rec?.ts) || 0;
+      if (ts > newest) newest = ts;
+    } catch {
+      // 坏行跳过。
+    }
+  }
+  return newest;
+}
+
 function readOutput(session) {
   const mode = currentMode();
   if (!MODES[mode]?.deliver) return { mode, exists: false, text: '' };
@@ -248,6 +268,14 @@ function readOutput(session) {
   if (!want) return { mode, exists: false, text: '', noSession: true };
   const hits = deliveriesFor(want);
   if (!hits.length) return { mode, exists: false, text: '', session: want };
+
+  // 第五道闸「交付验证」：交付物属于当前会话（会话隔离）之外，还要确认它
+  // 不是上一轮的。用户后来又提了需求，这份回答就该标出来，而不是摆在眼前
+  // 让人以为就是刚才那次的结果。
+  const deliveredAt = Math.floor(hits[0].mtime / 1000);
+  const lastTurn = latestTurnTs(want);
+  const stale = lastTurn > deliveredAt;
+
   return {
     mode,
     exists: true,
@@ -255,6 +283,8 @@ function readOutput(session) {
     name: hits[0].name,
     session: want,
     count: hits.length,
+    deliveredAt,
+    stale,
   };
 }
 
