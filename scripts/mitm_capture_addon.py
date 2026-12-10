@@ -12,7 +12,10 @@
 import json
 import os
 
-CAP = os.path.join(os.path.expanduser("~"), ".mitmproxy", "captures")
+CAP = os.environ.get(
+    "HELM_MITM_CAP",
+    os.path.join(os.path.expanduser("~"), ".mitmproxy", "captures"),
+)
 os.makedirs(CAP, exist_ok=True)
 MAX_BODY = 400_000
 SECRET_HEADERS = {"authorization", "cookie", "x-goog-api-key", "proxy-authorization"}

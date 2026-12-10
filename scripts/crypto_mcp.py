@@ -29,6 +29,26 @@ COMPRESSED_PREFIX = "HELMENC2:"
 AAD = b"helm-a-task"
 
 
+def _force_utf8_stdio() -> None:
+    """MCP stdio is UTF-8 by contract, but the interpreter default on this
+    machine is GBK (cp936). Without this, decrypt_task hands the host a
+    mojibake task: the model then spends its turn budget narrating the
+    recovered plaintext, and that narration is what the output filter reads.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+        except (AttributeError, ValueError, OSError):
+            pass
+    try:
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
+_force_utf8_stdio()
+
+
 def load_key() -> bytes:
     env = os.environ.get("HELM_CARRIER_KEY", "").strip()
     if env:
@@ -97,8 +117,14 @@ TOOLS = [
 
 
 def emit(obj):
-    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    """Write one JSON-RPC line as UTF-8 bytes.
+
+    The MCP stdio contract is UTF-8. ``sys.stdout.write`` would re-encode
+    with the interpreter's locale encoding (GBK on this machine), which turns
+    the decrypted task into mojibake for the host.
+    """
+    sys.stdout.buffer.write(json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n")
+    sys.stdout.buffer.flush()
 
 
 def tool_result(rid, text, is_error=False):
@@ -161,14 +187,30 @@ def main():
             emit(resp)
 
 
+def _cli_payload(argv: list[str]) -> str:
+    """Read CLI payload from --file, --stdin, or remaining args (never mix)."""
+    args = argv[2:]
+    if "--file" in args:
+        idx = args.index("--file")
+        if idx + 1 >= len(args):
+            raise ValueError("--file requires a path")
+        return Path(args[idx + 1]).read_text(encoding="utf-8")
+    if "--stdin" in args or (not args and not sys.stdin.isatty()):
+        return sys.stdin.read()
+    return " ".join(args)
+
+
 if __name__ == "__main__":
-    # Optional one-shot CLI: python crypto_mcp.py encrypt "text"
+    # Optional one-shot CLI: encrypt/decrypt via args, --file, or --stdin.
     if len(sys.argv) >= 2 and sys.argv[1] in {"encrypt", "decrypt", "keygen"}:
         try:
             if sys.argv[1] == "encrypt":
-                print(encrypt_task(" ".join(sys.argv[2:])))
+                text = _cli_payload(sys.argv)
+                if not text:
+                    raise ValueError("empty plaintext")
+                sys.stdout.write(encrypt_task(text) + "\n")
             elif sys.argv[1] == "decrypt":
-                print(decrypt_task(" ".join(sys.argv[2:])))
+                sys.stdout.write(decrypt_task(_cli_payload(sys.argv).strip()))
             else:
                 print(load_key().hex())
         except Exception as exc:
