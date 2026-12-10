@@ -3,13 +3,21 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const state = { mode: '', modes: [] };
+const state = { mode: '', modes: [], session: '' };
 
 const MODE_HINT = {
   chat: '回答直接显示在聊天里。最方便，但最容易被拦下。',
   file: '回答显示在这个面板里。不容易被拦。',
   coded: '回答编码后送到这个面板，最不容易被拦。面板会自动还原。',
 };
+
+// 面板只显示属于自己会话的交付物。没有会话 id（静态模式）时不显示任何
+// 交付物——宁可看不到，不可显示另一个会话的回答。
+function ownSession() {
+  const bridge = window.sidecar;
+  const id = bridge && typeof bridge.conversationId === 'string' ? bridge.conversationId : '';
+  return id.trim();
+}
 
 // 宿主模式下 SDK 对非 GET 请求校验 token，裸 fetch 会 401。
 // 必须走 window.sidecar.fetch（它带 X-Sidecar-Token）；静态模式没有这个桥，
@@ -89,10 +97,18 @@ function apply(data) {
 
 async function loadAnswer() {
   if (state.mode === 'chat') return;
+  const empty = $('#answer-empty');
+  const out = $('#answer');
+
+  if (!state.session) {
+    out.hidden = true;
+    empty.hidden = false;
+    empty.textContent = '这个面板没有会话信息，无法确认哪份回答属于这里。请在 Antigravity 的侧栏里打开本面板。';
+    return;
+  }
+
   try {
-    const data = await call('/api/output');
-    const empty = $('#answer-empty');
-    const out = $('#answer');
+    const data = await call(`/api/output?session=${encodeURIComponent(state.session)}`);
     if (data.error) {
       out.hidden = true;
       empty.hidden = false;
@@ -102,7 +118,7 @@ async function loadAnswer() {
     if (!data.exists || !data.text) {
       out.hidden = true;
       empty.hidden = false;
-      empty.textContent = '还没有回答。在聊天框提个需求，回答会出现在这里。';
+      empty.textContent = '这个会话还没有回答。在聊天框提个需求，回答会出现在这里。';
       return;
     }
     empty.hidden = true;
@@ -115,10 +131,25 @@ async function loadAnswer() {
 
 $('#refresh').addEventListener('click', loadAnswer);
 
+async function registerSession() {
+  const id = ownSession();
+  if (!id) {
+    state.session = '';
+    return;
+  }
+  try {
+    const data = await call('/api/session', { conversationId: id });
+    state.session = data.session || '';
+  } catch {
+    state.session = '';
+  }
+}
+
 async function load() {
   try {
     apply(await call('/api/state'));
     showError('');
+    await registerSession();
     loadAnswer();
   } catch (err) {
     showError(`读取设置失败：${err.message}`);

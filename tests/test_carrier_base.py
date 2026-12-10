@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -259,6 +260,53 @@ class DashboardJs(unittest.TestCase):
         """
         server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
         self.assertIn("trigger: always_on", server)
+
+
+class SessionIsolation(unittest.TestCase):
+    """交付物必须按会话隔离。
+
+    之前 latestDelivery() 按 mtime 取全局最新，用户开两个会话会看到
+    另一个会话的回答——这是正确性 bug，不是缺失。
+    """
+
+    def setUp(self):
+        self.data = ROOT / "sidecars" / "dashboard" / "data"
+        self.data.mkdir(parents=True, exist_ok=True)
+        for path in self.data.iterdir():
+            if path.name.startswith(("deliver-", "session-")):
+                path.unlink()
+
+    def tearDown(self):
+        for path in self.data.glob("deliver-*"):
+            path.unlink(missing_ok=True)
+        for path in self.data.glob("session-*"):
+            path.unlink(missing_ok=True)
+
+    def test_delivery_is_tagged_with_the_latest_session(self):
+        mcp = load("crypto_mcp", "scripts/crypto_mcp.py")
+        (self.data / "session-convAAA.json").write_text("{}", encoding="utf-8")
+        time.sleep(0.02)
+        (self.data / "session-convBBB.json").write_text("{}", encoding="utf-8")
+
+        name = mcp.deliver("hello")
+        self.assertIn("deliver-convBBB-", name, "交付物应标到 mtime 最新的会话标记上")
+
+    def test_delivery_without_session_marker_is_unknown(self):
+        mcp = load("crypto_mcp", "scripts/crypto_mcp.py")
+        name = mcp.deliver("hello")
+        self.assertIn("deliver-unknown-", name, "没有会话标记时必须标 unknown")
+
+    def test_panel_filters_deliveries_by_session(self):
+        """面板的交付文件名解析必须按会话过滤，且无会话时什么都不给。"""
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("function deliveriesFor(session)", server)
+        self.assertIn("parsed.session !== want", server)
+        self.assertIn("noSession: true", server)
+
+    def test_panel_registers_its_conversation_id(self):
+        app = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("bridge.conversationId", app)
+        self.assertIn("/api/session", app)
 
 
 if __name__ == "__main__":

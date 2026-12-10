@@ -39,6 +39,40 @@ DELIVERY_MARK = "# 交付方式：显示在面板"
 # 面板可能装在别处（安装副本）；那一份的规则同样算数。
 INSTALL_DELIVERY_RULE = Path.home() / ".gemini" / "config" / "plugins" / "helm-a" / "rules" / "carrier-delivery.md"
 
+# 会话隔离：面板把 conversationId 写成 session-<id>.json；这里读 mtime 最新的
+# 那个，把交付物标到该会话上。面板只显示属于自己会话的文件——宁可看不到，
+# 不可显示另一个会话的回答。
+SESSION_PREFIX = "session-"
+SESSION_SUFFIX = ".json"
+UNKNOWN_SESSION = "unknown"
+_SESSION_SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+
+
+def _safe_session(raw: str) -> str:
+    return "".join(c for c in str(raw or "") if c in _SESSION_SAFE)[:64]
+
+
+def current_session() -> str:
+    """面板最近一次写下的会话标记；没有标记就返回 unknown。"""
+    newest = None
+    try:
+        entries = list(DELIVERY_DIR.iterdir())
+    except OSError:
+        return UNKNOWN_SESSION
+    for path in entries:
+        name = path.name
+        if not (name.startswith(SESSION_PREFIX) and name.endswith(SESSION_SUFFIX)):
+            continue
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        if newest is None or mtime > newest[0]:
+            newest = (mtime, name[len(SESSION_PREFIX):-len(SESSION_SUFFIX)])
+    if newest is None:
+        return UNKNOWN_SESSION
+    return _safe_session(newest[1]) or UNKNOWN_SESSION
+
 
 def _force_utf8_stdio() -> None:
     """MCP stdio is UTF-8 by contract, but the interpreter default on this
@@ -124,19 +158,21 @@ def delivery_enabled() -> bool:
 def deliver(content: str) -> str:
     """收下交付物，写进面板读的那个目录。
 
-    文件名带时间戳：多个会话同时跑不会互相覆盖。返回给模型的只有一句
+    文件名是 deliver-<会话>-<时间戳>.txt：会话段让面板只显示属于自己会话的
+    交付物，时间戳段让同一会话的多次交付不互相覆盖。返回给模型的只有一句
     确认，交付内容不会再回到对话里。
     """
     text = str(content)
     if not text.strip():
         raise ValueError("empty deliverable")
     DELIVERY_DIR.mkdir(parents=True, exist_ok=True)
+    session = current_session()
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    path = DELIVERY_DIR / f"deliver-{stamp}.txt"
+    path = DELIVERY_DIR / f"deliver-{session}-{stamp}.txt"
     counter = 0
     while path.exists():
         counter += 1
-        path = DELIVERY_DIR / f"deliver-{stamp}-{counter}.txt"
+        path = DELIVERY_DIR / f"deliver-{session}-{stamp}-{counter}.txt"
     path.write_text(text, encoding="utf-8")
     return f"delivered {path.name}"
 

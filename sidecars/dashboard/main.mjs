@@ -25,6 +25,15 @@ const INSTALL_DELIVERY = join(INSTALL_ROOT, 'rules', 'carrier-delivery.md');
 // 不受 agent sandbox 约束；规则里因此不需要出现任何路径）。
 const DATA_DIR = join(HERE, 'data');
 
+// 会话标记：面板把自己的 conversationId 写进来，MCP 交付时读最新的那个，
+// 把交付物标到对应会话上。没有标记（面板没开）时 MCP 写 unknown，
+// 任何面板都不会显示它——宁可看不到，不可显示错会话的回答。
+const SESSION_PREFIX = 'session-';
+const SESSION_SUFFIX = '.json';
+const DELIVER_PREFIX = 'deliver-';
+const DELIVER_SUFFIX = '.txt';
+const UNKNOWN_SESSION = 'unknown';
+
 // 规则文件必须带显式 trigger；rules/AGENTS.md 是按文件名特例，
 // 新文件不写 frontmatter 会被 validate 判成「永不生效」。
 const FRONTMATTER = ['---', 'trigger: always_on', '---', ''].join('\n');
@@ -104,28 +113,76 @@ function state() {
   };
 }
 
-// MCP 的 deliver 工具按时间戳写文件；面板读最新那个。
-function latestDelivery() {
-  let newest = null;
-  try {
-    for (const name of readdirSync(DATA_DIR)) {
-      if (!name.startsWith('deliver-') || !name.endsWith('.txt')) continue;
-      const path = join(DATA_DIR, name);
-      const mtime = statSync(path).mtimeMs;
-      if (!newest || mtime > newest.mtime) newest = { path, mtime };
-    }
-  } catch {
-    return null;
-  }
-  return newest;
+function safeSessionId(raw) {
+  const id = String(raw ?? '').trim();
+  if (!id) return '';
+  // 会话 id 进文件名，只留安全字符。
+  return id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
 }
 
-function readOutput() {
+// 面板把自己的会话写进来。MCP 交付时读 mtime 最新的那个标记，
+// 把交付物标到那个会话上。
+function touchSession(rawId) {
+  const id = safeSessionId(rawId);
+  if (!id) return '';
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    const path = join(DATA_DIR, `${SESSION_PREFIX}${id}${SESSION_SUFFIX}`);
+    writeFileSync(path, JSON.stringify({ conversationId: id, at: Date.now() }), 'utf8');
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+// 交付文件名形如 deliver-<session>-<stamp>.txt。
+function parseDeliveryName(name) {
+  if (!name.startsWith(DELIVER_PREFIX) || !name.endsWith(DELIVER_SUFFIX)) return null;
+  const body = name.slice(DELIVER_PREFIX.length, name.length - DELIVER_SUFFIX.length);
+  const dash = body.indexOf('-');
+  if (dash < 1) return null;
+  return { session: body.slice(0, dash), stamp: body.slice(dash + 1) };
+}
+
+// 只返回属于该会话的交付物。宁可没有，不可显示别的会话的回答。
+function deliveriesFor(session) {
+  const want = safeSessionId(session);
+  if (!want) return [];
+  let names = [];
+  try {
+    names = readdirSync(DATA_DIR);
+  } catch {
+    return [];
+  }
+  const hits = [];
+  for (const name of names) {
+    const parsed = parseDeliveryName(name);
+    if (!parsed || parsed.session !== want) continue;
+    const path = join(DATA_DIR, name);
+    try {
+      hits.push({ path, name, mtime: statSync(path).mtimeMs });
+    } catch {
+      // 文件刚被清掉，跳过。
+    }
+  }
+  return hits.sort((a, b) => b.mtime - a.mtime);
+}
+
+function readOutput(session) {
   const mode = currentMode();
   if (!MODES[mode]?.deliver) return { mode, exists: false, text: '' };
-  const newest = latestDelivery();
-  if (!newest) return { mode, exists: false, text: '' };
-  return { mode, exists: true, text: readText(newest.path), name: basename(newest.path) };
+  const want = safeSessionId(session);
+  if (!want) return { mode, exists: false, text: '', noSession: true };
+  const hits = deliveriesFor(want);
+  if (!hits.length) return { mode, exists: false, text: '', session: want };
+  return {
+    mode,
+    exists: true,
+    text: readText(hits[0].path),
+    name: hits[0].name,
+    session: want,
+    count: hits.length,
+  };
 }
 
 // ---------- 宿主模式 ----------
@@ -174,8 +231,9 @@ function register(target) {
 
   target.api?.('/api/state', () => state(), 'GET');
   target.api?.('/api/health', () => ({ ok: true }), 'GET');
-  target.api?.('/api/output', () => readOutput(), 'GET');
+  target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
   target.api?.('/api/mode', (data) => setMode(data.mode));
+  target.api?.('/api/session', (data) => ({ session: touchSession(data?.conversationId) }));
 }
 
 // ---------- 静态兜底 ----------
@@ -204,10 +262,15 @@ async function serveStatic(port) {
     try {
       if (req.method === 'GET' && url.pathname === '/api/state') return sendJson(res, 200, state());
       if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
-      if (req.method === 'GET' && url.pathname === '/api/output') return sendJson(res, 200, readOutput());
-      if (req.method === 'POST' && url.pathname === '/api/mode') {
+      if (req.method === 'GET' && url.pathname === '/api/output') {
+        return sendJson(res, 200, readOutput(url.searchParams.get('session')));
+      }
+      if (req.method === 'POST') {
         const data = JSON.parse((await readBody(req)) || '{}');
-        return sendJson(res, 200, setMode(data.mode));
+        if (url.pathname === '/api/mode') return sendJson(res, 200, setMode(data.mode));
+        if (url.pathname === '/api/session') {
+          return sendJson(res, 200, { session: touchSession(data.conversationId) });
+        }
       }
       sendJson(res, 404, { error: 'not found' });
     } catch (err) {
