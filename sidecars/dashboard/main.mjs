@@ -9,7 +9,7 @@
 // 宿主读的是安装副本（~/.gemini/config/plugins/helm-a/），不是仓库。
 // 每次写入都同步两份，否则设置不生效——这个坑踩过两次。
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -102,6 +102,35 @@ function currentMode() {
   return DEFAULT_MODE;
 }
 
+// 加密发送的 kill switch：文件存在 = 关闭。hook 读同一份。
+// 仓库和安装副本都写，因为宿主跑的是安装副本那一份。
+const KILL_SWITCH_REPO = join(PLUGIN_ROOT, '.no-tokenize');
+const KILL_SWITCH_INSTALL = join(INSTALL_ROOT, '.no-tokenize');
+
+function tokenizeEnabled() {
+  return !existsSync(KILL_SWITCH_REPO) && !existsSync(KILL_SWITCH_INSTALL);
+}
+
+function setTokenize(enabled) {
+  const targets = [KILL_SWITCH_REPO, KILL_SWITCH_INSTALL];
+  let touched = 0;
+  for (const path of targets) {
+    try {
+      if (enabled) {
+        if (existsSync(path)) { rmSync(path); touched += 1; }
+      } else {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, '加密发送已关闭（由面板写入）\n', 'utf8');
+        touched += 1;
+      }
+    } catch {
+      // 装在别处时安装副本那份写不了；仓库那份必须成功才算生效。
+    }
+  }
+  if (!touched) throw new Error('无法写入开关文件');
+  return state();
+}
+
 function state() {
   const delivery = readText(REPO_DELIVERY);
   const installDelivery = readText(INSTALL_DELIVERY);
@@ -110,6 +139,7 @@ function state() {
     mode: currentMode(),
     // 仓库与安装副本不一致 = 设置不会生效。这是最容易踩的坑，必须让用户看见。
     synced: delivery === installDelivery,
+    tokenize: tokenizeEnabled(),
   };
 }
 
@@ -234,6 +264,7 @@ function register(target) {
   target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
   target.api?.('/api/mode', (data) => setMode(data.mode));
   target.api?.('/api/session', (data) => ({ session: touchSession(data?.conversationId) }));
+  target.api?.('/api/tokenize', (data) => setTokenize(Boolean(data?.enabled)));
 }
 
 // ---------- 静态兜底 ----------
@@ -270,6 +301,9 @@ async function serveStatic(port) {
         if (url.pathname === '/api/mode') return sendJson(res, 200, setMode(data.mode));
         if (url.pathname === '/api/session') {
           return sendJson(res, 200, { session: touchSession(data.conversationId) });
+        }
+        if (url.pathname === '/api/tokenize') {
+          return sendJson(res, 200, setTokenize(Boolean(data.enabled)));
         }
       }
       sendJson(res, 404, { error: 'not found' });

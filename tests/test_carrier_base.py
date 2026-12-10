@@ -357,5 +357,25 @@ class TokenizeHook(unittest.TestCase):
         self.assertIn("破甲没有生效", out, "提示必须是人话")
 
 
+class TokenizeSwitch(unittest.TestCase):
+    """面板必须有看得见的关闭开关。
+
+    之前只能靠 HELM_A_TOKENIZE=0 环境变量或手建 .no-tokenize 文件，
+    小白不会用。面板写同一个 kill switch 文件，hook 读同一份。
+    """
+
+    def test_panel_exposes_a_toggle(self):
+        html = (ROOT / "sidecars" / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="tokenize"', html, "面板必须有开关控件")
+        self.assertIn("加密发送", html, "开关必须有看得懂的标签")
+
+    def test_panel_writes_the_same_kill_switch_the_hook_reads(self):
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        hook = (ROOT / "hooks" / "preinvoke_token.py").read_text(encoding="utf-8")
+        self.assertIn(".no-tokenize", server)
+        self.assertIn(".no-tokenize", hook)
+        self.assertIn("function setTokenize", server)
+
+
 if __name__ == "__main__":
     unittest.main()

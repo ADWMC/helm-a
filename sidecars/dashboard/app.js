@@ -90,9 +90,20 @@ function apply(data) {
   state.mode = data.mode;
   state.modes = data.modes;
   state.synced = data.synced;
+  state.tokenize = Boolean(data.tokenize);
   renderModes();
   renderSync();
+  renderTokenize();
   $('#answer-block').hidden = state.mode === 'chat';
+}
+
+function renderTokenize() {
+  const box = $('#tokenize');
+  const label = $('#tokenize-label');
+  if (!box || !label) return;
+  box.checked = state.tokenize;
+  label.textContent = state.tokenize ? '已开启' : '已关闭';
+  label.classList.toggle('on', state.tokenize);
 }
 
 async function loadAnswer() {
@@ -130,6 +141,19 @@ async function loadAnswer() {
 }
 
 $('#refresh').addEventListener('click', loadAnswer);
+
+const tokenizeBox = $('#tokenize');
+if (tokenizeBox) {
+  tokenizeBox.addEventListener('change', async () => {
+    showError('');
+    try {
+      apply(await call('/api/tokenize', { enabled: tokenizeBox.checked }));
+    } catch (err) {
+      showError(`切换失败：${err.message}`);
+      await load();
+    }
+  });
+}
 
 async function registerSession() {
   const id = ownSession();
