@@ -90,6 +90,29 @@ def block(message: str, detail: str) -> int:
     return 0
 
 
+def encrypt(text: str) -> str:
+    """用 Node 版加密。
+
+    不 import Python 的 crypto_mcp：那一版依赖第三方 cryptography 包，
+    小白装不上。Node 的 crypto 是标准库，而 Node 本来就是侧栏 sidecar 的
+    依赖，所以关键路径不引入新依赖。
+    """
+    proc = subprocess.run(
+        ["node", str(PLUGIN_ROOT / "scripts" / "crypto_mcp.mjs"), "encrypt", "--stdin"],
+        input=text.encode("utf-8"),
+        capture_output=True,
+        timeout=60,
+        cwd=str(PLUGIN_ROOT),
+    )
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or b"").decode("utf-8", "replace").strip()
+                           or f"encrypt exit {proc.returncode}")
+    token = (proc.stdout or b"").decode("utf-8", "replace").strip()
+    if not token.startswith(TOKEN_PREFIXES):
+        raise RuntimeError(f"unexpected token output: {token[:60]!r}")
+    return token
+
+
 def main() -> int:
     try:
         raw = sys.stdin.read() or "{}"
@@ -114,9 +137,7 @@ def main() -> int:
         return 0
 
     try:
-        import crypto_mcp  # noqa: PLC0415
-
-        token = crypto_mcp.encrypt_task(text)
+        token = encrypt(text)
     except Exception as exc:
         return block(BLOCK_ENCRYPT, f"encrypt failed: {exc}")
 

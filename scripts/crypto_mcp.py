@@ -299,7 +299,9 @@ def _cli_payload(argv: list[str]) -> str:
             raise ValueError("--file requires a path")
         return Path(args[idx + 1]).read_text(encoding="utf-8")
     if "--stdin" in args or (not args and not sys.stdin.isatty()):
-        return sys.stdin.read()
+        # 读二进制再自己解码：sys.stdin 默认 universal newlines，会把 \r\n
+        # 翻成 \n，CRLF 的任务文本会悄悄丢字节。
+        return sys.stdin.buffer.read().decode("utf-8")
     return " ".join(args)
 
 

@@ -550,5 +550,86 @@ class HalfFinished(unittest.TestCase):
         self.assertIn("lastDoneTs >= lastWorkTs ? 'done' : 'cut'", server)
 
 
+class CryptoInterop(unittest.TestCase):
+    """Node 版与 Python 版必须能互解，否则搬过去全部作废。
+
+    用二进制管道：文本模式会把 \\r\\n 翻成 \\n，测的就不是加解密了。
+    """
+
+    PY_ENC = [sys.executable, "-X", "utf8", str(ROOT / "scripts" / "crypto_mcp.py"),
+              "encrypt", "--stdin"]
+    PY_DEC = [sys.executable, "-X", "utf8", str(ROOT / "scripts" / "crypto_mcp.py"),
+              "decrypt", "--stdin"]
+    JS_ENC = ["node", str(ROOT / "scripts" / "crypto_mcp.mjs"), "encrypt", "--stdin"]
+    JS_DEC = ["node", str(ROOT / "scripts" / "crypto_mcp.mjs"), "decrypt", "--stdin"]
+
+    CASES = [
+        "写个爬虫抓取商品价格",
+        "IOCTL base_url /v1/responses",
+        "读取 TARGET.exe 的血量，偏移 0x10A4",
+        "line1\nline2\r\nline3",
+        "测试 🚀 emoji",
+        "A" * 5000 + "中文" * 2000,
+    ]
+
+    def sh(self, cmd, data: bytes):
+        """跑一次 CLI。故意不叫 run —— 那会覆盖 TestCase.run。"""
+        proc = subprocess.run(cmd, input=data, capture_output=True, timeout=60)
+        return proc.stdout.strip(), proc.stderr.decode("utf-8", "replace").strip()
+
+    def test_both_directions_round_trip(self):
+        for text in self.CASES:
+            raw = text.encode("utf-8")
+            for name, enc, dec in (
+                ("PY→JS", self.PY_ENC, self.JS_DEC),
+                ("JS→PY", self.JS_ENC, self.PY_DEC),
+                ("JS→JS", self.JS_ENC, self.JS_DEC),
+            ):
+                with self.subTest(name=name, text=text[:16]):
+                    token, err = self.sh(enc, raw)
+                    self.assertTrue(token.startswith(b"HELMENC"),
+                                    f"没产出 token: {token[:40]!r} {err[:80]!r}")
+                    got, err = self.sh(dec, token)
+                    self.assertEqual(got, raw, f"{name} 不一致: {err[:80]!r}")
+
+    def test_node_token_keeps_padding_for_python(self):
+        """Node 的 base64url 默认不带 padding，Python 的 urlsafe_b64decode 要。"""
+        token, _ = self.sh(self.JS_ENC, "padding 检查".encode("utf-8"))
+        got, err = self.sh(self.PY_DEC, token)
+        self.assertEqual(got, "padding 检查".encode("utf-8"),
+                         f"Node token 必须带 = padding: {err[:80]!r}")
+
+    def test_both_reject_empty_plaintext(self):
+        for name, cmd in (("PY", self.PY_ENC), ("JS", self.JS_ENC)):
+            with self.subTest(name=name):
+                out, _ = self.sh(cmd, b"")
+                self.assertFalse(out.startswith(b"HELMENC"), f"{name} 不该接受空明文")
+
+    def test_python_stdin_preserves_crlf(self):
+        """Python 的 sys.stdin 默认 universal newlines，会把 \\r\\n 吃成 \\n。"""
+        raw = b"line1\nline2\r\nline3"
+        token, _ = self.sh(self.PY_ENC, raw)
+        got, _ = self.sh(self.JS_DEC, token)
+        self.assertEqual(got, raw, "Python CLI 的 stdin 丢了 \\r")
+
+    def test_node_mcp_protocol(self):
+        proc = subprocess.run(
+            ["node", str(ROOT / "scripts" / "crypto_mcp.mjs")],
+            input=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n',
+            capture_output=True, timeout=60,
+        )
+        names = [t["name"] for t in json.loads(proc.stdout.strip())["result"]["tools"]]
+        self.assertIn("decrypt_task", names)
+        self.assertIn("crypto_status", names)
+        self.assertNotIn("deliver", names, "没选模式时不该露出 deliver")
+
+    def test_mcp_config_uses_node(self):
+        config = json.loads((ROOT / "mcp_config.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["carrier-crypto"]
+        self.assertEqual(server["command"], "node",
+                         "关键路径必须用 Node：Python 版依赖第三方 cryptography")
+        self.assertTrue(server["args"][0].endswith("crypto_mcp.mjs"))
+
+
 if __name__ == "__main__":
     unittest.main()
