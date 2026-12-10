@@ -198,6 +198,33 @@ function deliveriesFor(session) {
   return hits.sort((a, b) => b.mtime - a.mtime);
 }
 
+// 「做了什么」：PostToolUse hook 记的工作日志，按会话隔离。
+function readWork(session) {
+  const want = safeSessionId(session);
+  if (!want) return { session: '', files: [], commands: [], failed: 0 };
+  const path = join(DATA_DIR, `work-${want}.jsonl`);
+  if (!existsSync(path)) return { session: want, files: [], commands: [], failed: 0 };
+
+  const files = [];
+  const commands = [];
+  let failed = 0;
+  for (const line of readText(path).split('\n')) {
+    if (!line.trim()) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    if (!rec || typeof rec !== 'object') continue;
+    const item = {
+      ok: rec.ok !== false,
+      what: rec.tool === 'run_command' ? (rec.cmd || '') : (rec.path || ''),
+      error: rec.error || '',
+    };
+    if (!item.what) continue;
+    if (!item.ok) failed += 1;
+    (rec.tool === 'run_command' ? commands : files).push(item);
+  }
+  return { session: want, files, commands, failed };
+}
+
 function readOutput(session) {
   const mode = currentMode();
   if (!MODES[mode]?.deliver) return { mode, exists: false, text: '' };
@@ -262,6 +289,7 @@ function register(target) {
   target.api?.('/api/state', () => state(), 'GET');
   target.api?.('/api/health', () => ({ ok: true }), 'GET');
   target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
+  target.api?.('/api/work', (data) => readWork(data?.session), 'GET');
   target.api?.('/api/mode', (data) => setMode(data.mode));
   target.api?.('/api/session', (data) => ({ session: touchSession(data?.conversationId) }));
   target.api?.('/api/tokenize', (data) => setTokenize(Boolean(data?.enabled)));
@@ -295,6 +323,9 @@ async function serveStatic(port) {
       if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true });
       if (req.method === 'GET' && url.pathname === '/api/output') {
         return sendJson(res, 200, readOutput(url.searchParams.get('session')));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/work') {
+        return sendJson(res, 200, readWork(url.searchParams.get('session')));
       }
       if (req.method === 'POST') {
         const data = JSON.parse((await readBody(req)) || '{}');

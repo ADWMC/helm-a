@@ -106,6 +106,62 @@ function renderTokenize() {
   label.classList.toggle('on', state.tokenize);
 }
 
+function renderWorkList(el, title, items) {
+  if (!items.length) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.hidden = false;
+  el.textContent = '';
+  const head = document.createElement('div');
+  head.className = 'work-head';
+  head.textContent = `${title} ${items.length}`;
+  el.append(head);
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'work-row' + (item.ok ? '' : ' bad');
+    const mark = document.createElement('span');
+    mark.className = 'work-mark';
+    mark.textContent = item.ok ? '✓' : '✗';
+    const what = document.createElement('span');
+    what.className = 'work-what';
+    what.textContent = item.what;
+    row.append(mark, what);
+    if (!item.ok && item.error) {
+      const err = document.createElement('span');
+      err.className = 'work-err';
+      err.textContent = item.error;
+      row.append(err);
+    }
+    el.append(row);
+  }
+}
+
+async function loadWork() {
+  const block = $('#work-block');
+  if (!state.session) {
+    block.hidden = true;
+    return;
+  }
+  try {
+    const data = await call(`/api/work?session=${encodeURIComponent(state.session)}`);
+    const files = data.files || [];
+    const commands = data.commands || [];
+    const failed = data.failed || 0;
+    block.hidden = !files.length && !commands.length;
+
+    renderWorkList($('#work-files'), '改了文件', files);
+    renderWorkList($('#work-commands'), '跑了命令', commands);
+
+    const badge = $('#work-failed');
+    badge.hidden = !failed;
+    badge.textContent = `${failed} 步没成`;
+  } catch {
+    block.hidden = true;
+  }
+}
+
 async function loadAnswer() {
   if (state.mode === 'chat') return;
   const empty = $('#answer-empty');
@@ -140,7 +196,10 @@ async function loadAnswer() {
   }
 }
 
-$('#refresh').addEventListener('click', loadAnswer);
+$('#refresh').addEventListener('click', () => {
+  loadAnswer();
+  loadWork();
+});
 
 const tokenizeBox = $('#tokenize');
 if (tokenizeBox) {
@@ -175,6 +234,7 @@ async function load() {
     showError('');
     await registerSession();
     loadAnswer();
+    loadWork();
   } catch (err) {
     showError(`读取设置失败：${err.message}`);
   }

@@ -29,6 +29,18 @@
         "command": "python ./hooks/stop.py",
         "timeout": 10
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./hooks/record_work.py",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "carrier-tokenize": {

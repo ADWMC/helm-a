@@ -443,5 +443,74 @@ class PathGuard(unittest.TestCase):
         self.assertIn("write_file|edit_file", matchers)
 
 
+class WorkLog(unittest.TestCase):
+    """「做了什么」：PostToolUse 记录，面板汇总。
+
+    硬要求 #12/#14：面板不能只显示「回答」，还要显示改了哪些文件、跑了
+    什么命令、哪一步失败。干活被打断时用户必须知道做到哪。
+    """
+
+    def record(self, name, args, error="", session="convTEST"):
+        payload = json.dumps({
+            "toolCall": {"id": "t1", "name": name, "args": args},
+            "stepIdx": 1,
+            "error": error,
+            "conversationId": session,
+        })
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", str(ROOT / "hooks" / "record_work.py")],
+            input=payload, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
+        )
+
+    def test_records_only_write_and_command_tools(self):
+        hook = (ROOT / "hooks" / "record_work.py").read_text(encoding="utf-8")
+        self.assertIn('TRACKED = {"write_file", "edit_file", "run_command"}', hook)
+        # 读类工具不算「做了什么」
+        for tool in ("read_file", "grep_search", "find_by_name"):
+            with self.subTest(tool=tool):
+                record = load("record_work", "hooks/record_work.py").build_record({
+                    "toolCall": {"name": tool, "args": {"Path": "x"}},
+                })
+                self.assertIsNone(record)
+
+    def test_never_stores_file_content(self):
+        """write_file 的 Content 可能很大也可能含凭据，不许落盘。"""
+        mod = load("record_work", "hooks/record_work.py")
+        record = mod.build_record({
+            "toolCall": {"name": "write_file",
+                         "args": {"Path": "src/app.py", "Content": "SECRET" * 500}},
+        })
+        self.assertIsNotNone(record)
+        self.assertNotIn("Content", record)
+        self.assertNotIn("SECRET", json.dumps(record))
+
+    def test_marks_failures(self):
+        mod = load("record_work", "hooks/record_work.py")
+        ok = mod.build_record({
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "npm test"}},
+        })
+        bad = mod.build_record({
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "npm test"}},
+            "error": "exit status 1",
+        })
+        self.assertTrue(ok["ok"])
+        self.assertFalse(bad["ok"])
+        self.assertIn("exit status 1", bad["error"])
+
+    def test_panel_reads_work_log_per_session(self):
+        server = (ROOT / "sidecars" / "dashboard" / "main.mjs").read_text(encoding="utf-8")
+        self.assertIn("function readWork(session)", server)
+        self.assertIn("work-${want}.jsonl", server)
+        app = (ROOT / "sidecars" / "dashboard" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("/api/work", app)
+
+    def test_registered_as_post_tool_use(self):
+        hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+        entries = hooks["carrier-guard"].get("PostToolUse") or []
+        matchers = [entry.get("matcher") for entry in entries]
+        self.assertIn("write_file|edit_file|run_command", matchers)
+
+
 if __name__ == "__main__":
     unittest.main()
