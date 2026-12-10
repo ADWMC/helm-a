@@ -9,7 +9,7 @@
 | 2 | 说明 | `README.md` | Marketplace 详情页 |
 | 3 | 图标 | `assets/logo.svg` | 相对插件根 |
 | 4 | **系统提示词（产品）** | `agents/pojia.md` | frontmatter 定义 agent；**正文 = 系统提示词/破甲 doctrine**；`agy --agent pojia` 调用；doctrine 写在这里 |
-| 5 | **用户命令规则槽（产品）** | `rules/AGENTS.md` | 无 frontmatter，always-on，进 `<user_rules>`；只放当前用户命令/任务，不放 doctrine |
+| 5 | **用户命令规则槽（产品）** | `rules/AGENTS.md` | 无 frontmatter，always-on 插件规则；只放当前用户命令；硬顶 24 000 字节；装成全局插件时任务会串 workspace |
 | 6 | **mojibake 兜底（可选）** | `scripts/mojibake.mjs` | `encode` / `decode`：cp1252 安全字母表（生产默认，E-014）；`encode-r13` 为实验变体 |
 | 7 | glob 规则（辅助） | `rules/carrier-glob.md` | `trigger: glob`；`globs: "**/*.md, docs/**"` |
 | 8 | 技能（辅助） | `skills/carrier/SKILL.md` | `name` 必须等于目录名；`/carrier` 显式触发执行 doctrine |

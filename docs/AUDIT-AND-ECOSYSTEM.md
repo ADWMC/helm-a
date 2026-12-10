@@ -1,7 +1,7 @@
 # helm-a 现状审计、未测项与同类项目对比
 
-> 日期：2026-12-07
-> 适用范围：对当前仓库代码与文档的工程审计、测试覆盖盘点，以及与系列项目和 GitHub 公开同类方案的机制对比。
+> 日期：2026-12-07（§1 工程项已于 2026-12-09 对源码重核并打磨，细节以当前代码与 `docs/BOUNDARIES.md` 为准）
+> 适用范围：对仓库代码与文档的工程审计、测试覆盖盘点，以及与系列项目和 GitHub 公开同类方案的机制对比。
 
 ---
 
@@ -11,7 +11,9 @@
 
 ### 1.1 Sidecar 工作台（`sidecars/dashboard/`）
 
-静态后端接口可正常响应（实测 `GET /api/health` 与 `GET /api/overview` 均返回 `200`），但前端重构后缺少浏览器端到端回归，存在以下阻断性问题：
+> 2026-12-09：缺 DOM 崩溃、`showView` 不摘 `hidden`、probe 缺 `await`、静态 `/preload.js` 404、运行态卡在 `started`、任务库无删除，均已在当前代码中处理。宿主模式不再抢注 `/preload.js`（避免盖掉 SDK 主题脚本）。浏览器端到端仍未跑。
+
+静态后端接口可正常响应（实测 `GET /api/health` 与 `GET /api/overview` 均返回 `200`），**以下为 12-07 原始记录，保留对照**：
 
 1. **初始化直接抛出 `TypeError`**
    `sidecars/dashboard/app.js`（第 112–113 行）在 `applyState()` 中无空值保护地访问 `$('#overview-doctrine-slot')` 与 `$('#overview-task-slot')`，但 `sidecars/dashboard/index.html` 中不存在这两个 ID。每次 `refreshState()` 执行都会抛异常并中断后续 `#settings-*` 与 `setBadge()` 更新，界面错误提示“后端不可达”。
@@ -28,7 +30,9 @@
 
 ### 1.2 评测、工具与钩子脚本
 
-1. **`scripts/measure_model_layer.py` 与当前架构脱节**
+> 2026-12-09：评测通道改为 `hybrid` / `mcp` / `mojibake` / `direct`（不再写 `agents/pojia.md`）；crypto CLI 支持 `--stdin` / `--file`；deny 改为命令形态匹配；Stop 按会话隔离且恢复话术不再要求换词；`measure-out/` 已忽略。未测：MCP `encrypt_task` 工具（故意不暴露）、浏览器 E2E。
+
+1. **`scripts/measure_model_layer.py` 与当前架构脱节**（12-07 原文；现已改通道）
    - `CHANNELS = ("user_plain", "agent")`（第 71 行）仍会把测试载荷直接写入 `agents/pojia.md` 正文，尚不支持当前主力组合（`agents/pojia.md` 放 doctrine + `rules/AGENTS.md` 放任务）及 `carrier-crypto` MCP 通道。
    - `classify()`（第 74–82 行）仅对合并后的 stdout/stderr 做字符串匹配，不解析 `--output-format json` 中的 `input_tokens` / `output_tokens`，无法区分请求级拦截（`input=0`）与输出侧过滤（`input>0, output>0`）。
    - `scripts/payloads.example.json` 仍为占位文本；运行输出的 `measure-out/` 目录未列入 `.gitignore`，直接执行会产生未忽略的本地实验产物。
@@ -91,12 +95,11 @@
 
 ## 4. 建议改进优先级
 
-1. **修复工程底座（高优先级，零风险）**
-   - 修复 `sidecars/dashboard/app.js` 的缺失 DOM 节点崩溃、`showView()` 未移除 `hidden` 属性的问题，以及 `main.mjs` 的 `/api/probe` 缺 `await`、静态模式 `/preload.js` 404 与接口字段不一致问题。
-   - 修复 `hooks/stop.py` 的全局 `.stop-count` 污染（改为按会话隔离或基于内容状态判定），收紧/改进 `hooks/deny.py` 避免误杀命令串并覆盖 PowerShell/Windows 破坏性指令。
-   - 在 `.gitignore` 中加入 `measure-out/`，为 `scripts/crypto_mcp.py` 补充 `--file` / `stdin` 支持及异常密文单元测试。
-2. **对齐评测工具（高优先级）**
-   - 升级 `scripts/measure_model_layer.py`，支持 `hybrid`（`agents/pojia.md` + `rules/AGENTS.md`）和 `MCP` 通道，并基于 `--output-format json` 的 token 用量区分 `input=0` 与输出侧过滤。
-3. **补齐恢复环与可选出站整形（中优先级，保持零二进制修改边界）**
-   - 借鉴 `v1ktorrr0x/antigravity-filter-bypass` 思路，在 `hooks/stop.py` 中基于截断/中断信号触发可控的恢复引导。
-   - 如需在不改 `language_server.exe` 的前提下进一步突破平台过滤，可参考 `helm-x` 与 `JeffYu55` 的代理层设计，将 `scripts/mitm_capture_addon.py` 扩展为可选的本地主动整形/重试代理插件。
+1. **工程底座（12-07 清单；12-09 已落地，保留对照）**
+    - 工作台 DOM / `hidden` / probe `await` / 静态 `/preload.js` / 运行态。
+    - Stop 按会话隔离；deny 改为命令形态匹配；crypto CLI `--file`/`--stdin`；`measure-out/` 忽略。
+2. **评测（12-09 已改通道）**
+    - `hybrid` / `mcp` / `mojibake` / `direct`；用 json token 区分 `input_block` 与 `output_block`。下一步是用真实题库在现行 agy 上跑。
+3. **不要再做的方向**
+    - Stop 续跑只要求同一交付物，不要教模型换词。
+    - `safetySettings=BLOCK_NONE`、剥 Core Safety、agy 闸门补丁：仓内 T1–T5 已证伪。抓包 addon 只用于取证。

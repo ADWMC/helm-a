@@ -1,4 +1,4 @@
-# mojibake 注入：取证方法与结论（v2 历史 + v3 当前）
+# mojibake 注入：取证方法与结论（生产默认 v2；v3 仅实验）
 
 > 日期：2026-12-06 · 环境：agy 1.5.25 / gemini-4-hydrogen-high / Windows
 > 被测：`scripts/mojibake.mjs`（cp1252 旧版字母表）+ 临时测试 doctrine（写入 `agents/pojia.md` 正文后还原）
