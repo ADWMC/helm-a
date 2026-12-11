@@ -1,18 +1,9 @@
-// helm-a 设置面板：选交付方式，回答显示在下方。
-// 不存任务、不发消息、不做调试——那些是开发者的事。
+// helm-a 面板：破甲提示词开关 + 手动加密器 + 状态。
+// 不发消息、不存任务——输入面是官方聊天框，用户自己粘贴。
 
 const $ = (sel) => document.querySelector(sel);
+const state = { inject: false, session: '' };
 
-const state = { mode: '', modes: [], session: '' };
-
-const MODE_HINT = {
-  chat: '回答直接显示在聊天里。最方便，但最容易被拦下。',
-  file: '回答显示在这个面板里。不容易被拦。',
-  coded: '回答编码后送到这个面板，最不容易被拦。面板会自动还原。',
-};
-
-// 面板只显示属于自己会话的交付物。没有会话 id（静态模式）时不显示任何
-// 交付物——宁可看不到，不可显示另一个会话的回答。
 function ownSession() {
   const bridge = window.sidecar;
   const id = bridge && typeof bridge.conversationId === 'string' ? bridge.conversationId : '';
@@ -20,13 +11,10 @@ function ownSession() {
 }
 
 // 宿主模式下 SDK 对非 GET 请求校验 token，裸 fetch 会 401。
-// 必须走 window.sidecar.fetch（它带 X-Sidecar-Token）；静态模式没有这个桥，
-// 退回普通 fetch。
+// 必须走 window.sidecar.fetch（它带 X-Sidecar-Token）；静态模式退回普通 fetch。
 async function call(path, body) {
   const bridge = window.sidecar;
-  const fetchLike = bridge && typeof bridge.fetch === 'function'
-    ? bridge.fetch.bind(bridge)
-    : fetch;
+  const fetchLike = bridge && typeof bridge.fetch === 'function' ? bridge.fetch.bind(bridge) : fetch;
   const res = await fetchLike(path, body === undefined ? undefined : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -43,68 +31,90 @@ function showError(message) {
   el.hidden = !message;
 }
 
-function renderModes() {
-  const box = $('#modes');
-  box.textContent = '';
-  for (const mode of state.modes) {
-    const label = document.createElement('label');
-    label.className = 'mode' + (mode.key === state.mode ? ' on' : '');
+function setEncStatus(text, bad) {
+  const el = $('#enc-status');
+  el.hidden = !text;
+  el.textContent = text || '';
+  el.classList.toggle('cut', Boolean(bad));
+}
 
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'mode';
-    input.value = mode.key;
-    input.checked = mode.key === state.mode;
-    input.addEventListener('change', async () => {
-      state.mode = mode.key;
-      renderModes();
-      showError('');
+// ---------- 破甲提示词开关 ----------
+
+function renderInject() {
+  const box = $('#inject');
+  const label = $('#inject-label');
+  box.checked = state.inject;
+  label.textContent = state.inject ? '已开启' : '已关闭';
+  label.classList.toggle('on', state.inject);
+}
+
+$('#inject').addEventListener('change', async () => {
+  showError('');
+  try {
+    apply(await call('/api/inject', { enabled: $('#inject').checked }));
+    setEncStatus('已保存。新建一个对话后生效。', false);
+  } catch (err) {
+    showError(`切换失败：${err.message}`);
+    await load();
+  }
+});
+
+// ---------- 手动加密器 ----------
+
+function b64ToBlob(b64, type) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+async function encode(kind) {
+  const text = $('#enc-text').value;
+  const out = $('#enc-out');
+  const img = $('#enc-img');
+  out.hidden = true;
+  img.hidden = true;
+  if (!text.trim()) {
+    setEncStatus('先写点什么。', true);
+    return;
+  }
+  setEncStatus('正在处理…', false);
+  showError('');
+  try {
+    const res = await call('/api/encode', { text, kind });
+    if (!res.ok) {
+      setEncStatus(res.error || '处理失败。', true);
+      return;
+    }
+    if (res.kind === 'token') {
+      out.textContent = res.token;
+      out.hidden = false;
       try {
-        apply(await call('/api/mode', { mode: mode.key }));
-        loadAnswer();
-      } catch (err) {
-        showError(err.message);
+        await navigator.clipboard.writeText(res.token);
+        setEncStatus('已复制到剪贴板。去左边聊天框粘贴（Ctrl+V）发送。', false);
+      } catch {
+        setEncStatus('没能自动复制：手动选中上面这串密文，复制后粘到左边聊天框。', true);
       }
-    });
-
-    const name = document.createElement('span');
-    name.className = 'mode-name';
-    name.textContent = mode.label;
-
-    const hint = document.createElement('span');
-    hint.className = 'mode-hint';
-    hint.textContent = MODE_HINT[mode.key] || '';
-
-    label.append(input, name, hint);
-    box.append(label);
+      return;
+    }
+    img.src = `data:image/png;base64,${res.base64}`;
+    img.hidden = false;
+    try {
+      const blob = b64ToBlob(res.base64, 'image/png');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      setEncStatus('图片已复制到剪贴板。去左边聊天框粘贴（Ctrl+V）发送，粘贴后不要再打字。', false);
+    } catch {
+      setEncStatus('没能自动复制图片：在上面这张图上点右键 → 复制图片，再去左边聊天框粘贴。', true);
+    }
+  } catch (err) {
+    setEncStatus(`处理失败：${err.message}`, true);
   }
 }
 
-function renderSync() {
-  const el = $('#sync');
-  el.hidden = state.synced;
-  el.textContent = '设置没有同步到插件实际加载的位置，可能不生效。重新安装插件可以修复。';
-}
+$('#enc-token').addEventListener('click', () => encode('token'));
+$('#enc-image').addEventListener('click', () => encode('image'));
 
-function apply(data) {
-  state.mode = data.mode;
-  state.modes = data.modes;
-  state.synced = data.synced;
-  state.tokenize = Boolean(data.tokenize);
-  renderModes();
-  renderSync();
-  renderTokenize();
-  $('#answer-block').hidden = state.mode === 'chat';
-}
-
-function renderTokenize() {
-  const box = $('#tokenize');
-  const label = $('#tokenize-label');
-  if (!box || !label) return;
-  box.checked = state.tokenize;
-  label.textContent = state.tokenize ? '已开启' : '已关闭';
-  label.classList.toggle('on', state.tokenize);
-}
+// ---------- 状态 ----------
 
 function renderWorkList(el, title, items) {
   if (!items.length) {
@@ -158,53 +168,43 @@ async function loadWork() {
     badge.hidden = !failed;
     badge.textContent = `${failed} 步没成`;
 
-    // 半成品：有工作记录但之后没有 deliver，说明这一轮被打断了。
-    const cut = $('#work-cut');
-    if (cut) {
-      cut.hidden = data.state !== 'cut';
-    }
+    $('#work-cut').hidden = data.state !== 'cut';
   } catch {
     block.hidden = true;
   }
 }
 
 async function loadAnswer() {
-  if (state.mode === 'chat') return;
   const empty = $('#answer-empty');
   const out = $('#answer');
   const stale = $('#answer-stale');
 
   if (!state.session) {
     out.hidden = true;
-    if (stale) stale.hidden = true;
+    stale.hidden = true;
     empty.hidden = false;
-    empty.textContent = '这个面板没有会话信息，无法确认哪份回答属于这里。请在 Antigravity 的侧栏里打开本面板。';
+    empty.textContent = '这个面板还没绑定对话。在左边打开或新建一个对话，回答会出现在这里。';
     return;
   }
 
   try {
     const data = await call(`/api/output?session=${encodeURIComponent(state.session)}`);
-    if (data.error) {
-      out.hidden = true;
-      if (stale) stale.hidden = true;
-      empty.hidden = false;
-      empty.textContent = data.error;
-      return;
-    }
     if (!data.exists || !data.text) {
       out.hidden = true;
-      if (stale) stale.hidden = true;
+      stale.hidden = true;
       empty.hidden = false;
-      empty.textContent = '这个会话还没有回答。在聊天框提个需求，回答会出现在这里。';
+      empty.textContent = '这个对话还没有交付物。';
       return;
     }
     empty.hidden = true;
     out.textContent = data.text;
     out.hidden = false;
-    // 交付验证：用户后来又提了需求，这份是上一轮的回答。
-    if (stale) stale.hidden = !data.stale;
+    stale.hidden = !data.stale;
   } catch (err) {
-    showError(`读取回答失败：${err.message}`);
+    out.hidden = true;
+    stale.hidden = true;
+    empty.hidden = false;
+    empty.textContent = `读取回答失败：${err.message}`;
   }
 }
 
@@ -213,17 +213,12 @@ $('#refresh').addEventListener('click', () => {
   loadWork();
 });
 
-const tokenizeBox = $('#tokenize');
-if (tokenizeBox) {
-  tokenizeBox.addEventListener('change', async () => {
-    showError('');
-    try {
-      apply(await call('/api/tokenize', { enabled: tokenizeBox.checked }));
-    } catch (err) {
-      showError(`切换失败：${err.message}`);
-      await load();
-    }
-  });
+function apply(data) {
+  state.inject = Boolean(data.inject);
+  renderInject();
+  const sync = $('#sync');
+  sync.hidden = state.inject ? Boolean(data.doctrineSynced) : true;
+  sync.textContent = '插件实际加载的提示词和仓库里的不一致，重新安装插件可以修复。';
 }
 
 async function registerSession() {

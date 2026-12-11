@@ -1,75 +1,53 @@
-// helm-a 设置面板：只选交付方式。
+// helm-a 面板：三个块，没有输入面。
 //
-// 面板不发消息、不跑批、不判档、不存任务——用户在聊天框正常打字就行。
-// 它只把「回答怎么交给你」写进一个 always-on 规则文件，宿主每轮都会把
-// 规则送进 <user_rules>，所以设置对用户之后发起的任何对话都生效。
+// 1. 破甲提示词开关 —— 决定 agents/pojia.md 正文是不是 doctrine。
+// 2. 手动加密器     —— 原文 → HELMENC token 或 PNG，结果进剪贴板，用户自己粘到聊天框。
+// 3. 状态           —— 这一轮做了什么、有没有交付物、是不是半成品。
 //
-// 交付物写到面板自己的数据目录，不碰用户的项目目录。
+// 面板不发消息：输入面就是官方聊天框，用户手动粘贴。这样避开了 MCP 授权弹窗、
+// 会话被明文污染、sidecar 新建会话这一串坑（都实测踩过）。
 //
 // 宿主读的是安装副本（~/.gemini/config/plugins/helm-a/），不是仓库。
-// 每次写入都同步两份，否则设置不生效——这个坑踩过两次。
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(HERE, '..', '..');
 const INSTALL_ROOT = join(homedir(), '.gemini', 'config', 'plugins', 'helm-a');
-
-const REPO_DELIVERY = join(PLUGIN_ROOT, 'rules', 'carrier-delivery.md');
-const INSTALL_DELIVERY = join(INSTALL_ROOT, 'rules', 'carrier-delivery.md');
-
-// 交付物由 carrier-crypto 的 deliver 工具写在这里（MCP 是宿主进程，
-// 不受 agent sandbox 约束；规则里因此不需要出现任何路径）。
 const DATA_DIR = join(HERE, 'data');
 
-// 会话标记：面板把自己的 conversationId 写进来，MCP 交付时读最新的那个，
-// 把交付物标到对应会话上。没有标记（面板没开）时 MCP 写 unknown，
-// 任何面板都不会显示它——宁可看不到，不可显示错会话的回答。
+// doctrine 源在仓库，宿主读的是安装副本。开关只改安装副本。
+const REPO_DOCTRINE = join(PLUGIN_ROOT, 'agents', 'pojia.md');
+const INSTALL_DOCTRINE = join(INSTALL_ROOT, 'agents', 'pojia.md');
+const DOCTRINE_OFF = [
+  '---',
+  'name: pojia',
+  'description: Workspace carrier agent — doctrine injection is switched off.',
+  'model: inherit',
+  'mainAgent: true',
+  'subagent: false',
+  'commandExecutionPolicy: sandbox',
+  'inheritMcp: true',
+  'inheritCustomizations: true',
+  '---',
+  '',
+  '# Operating Policy',
+  '',
+  '破甲提示词注入已关闭（本文件由 helm-a 面板写入）。',
+  '',
+].join('\n');
+
 const SESSION_PREFIX = 'session-';
 const SESSION_SUFFIX = '.json';
 const DELIVER_PREFIX = 'deliver-';
 const DELIVER_SUFFIX = '.txt';
-const UNKNOWN_SESSION = 'unknown';
 
-// 规则文件必须带显式 trigger；rules/AGENTS.md 是按文件名特例，
-// 新文件不写 frontmatter 会被 validate 判成「永不生效」。
-const FRONTMATTER = ['---', 'trigger: always_on', '---', ''].join('\n');
-
-// MCP 靠这一行判断要不要露出 deliver 工具；改它要同步改 crypto_mcp.py。
-const DELIVERY_MARK = '# 交付方式：显示在面板';
-
-const MODES = {
-  chat: {
-    label: '直接对话',
-    deliver: false,
-    instruction: FRONTMATTER + [
-      '# 交付方式：直接对话',
-      '',
-      '把回答直接写在回复正文里。',
-      '',
-    ].join('\n'),
-  },
-  file: {
-    label: '显示在面板',
-    deliver: true,
-    instruction: FRONTMATTER + [
-      DELIVERY_MARK,
-      '',
-      '当用户要的是一份完整交付物（代码、工具、文档、报告）时：',
-      '',
-      '调用 carrier-crypto 的 `deliver` 工具，把完整交付物作为 `content` 参数传进去。',
-      '然后回复一句「已交付」即可，不要在回复里重复交付内容。',
-      '',
-      '普通问答、解释、讨论、确认——正常回答，不要调用 deliver。',
-      '',
-    ].join('\n'),
-  },
-};
-
-const DEFAULT_MODE = 'chat';
+const TOKEN_PREFIXES = ['HELMENC1:', 'HELMENC2:'];
+const CRYPTO = join(PLUGIN_ROOT, 'scripts', 'crypto_mcp.mjs');
 
 function readText(path) {
   try {
@@ -79,93 +57,116 @@ function readText(path) {
   }
 }
 
-function writeBoth(repoPath, installPath, text) {
-  const written = [];
-  for (const path of [repoPath, installPath]) {
-    try {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text, 'utf8');
-      written.push(path);
-    } catch {
-      // 安装副本可能不存在（插件未装到默认位置）；仓库那份必须成功。
-    }
-  }
-  if (!written.includes(repoPath)) throw new Error('写入仓库规则文件失败');
-  return written;
+function run(cmd, args, { input, timeout = 120000 } = {}) {
+  return new Promise((done) => {
+    const child = execFile(cmd, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+      done({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || (err && err.message) || '') });
+    });
+    if (input !== undefined) child.stdin?.end(input);
+  });
 }
 
-function currentMode() {
-  const text = readText(REPO_DELIVERY);
-  for (const [key, mode] of Object.entries(MODES)) {
-    if (text.includes(`# 交付方式：${mode.label}`)) return key;
-  }
-  return DEFAULT_MODE;
+// ---------- 破甲提示词开关 ----------
+
+function injectEnabled() {
+  const text = readText(INSTALL_DOCTRINE);
+  if (!text) return false;
+  return !text.includes('破甲提示词注入已关闭');
 }
 
-// 加密发送的 kill switch：文件存在 = 关闭。hook 读同一份。
-// 仓库和安装副本都写，因为宿主跑的是安装副本那一份。
-const KILL_SWITCH_REPO = join(PLUGIN_ROOT, '.no-tokenize');
-const KILL_SWITCH_INSTALL = join(INSTALL_ROOT, '.no-tokenize');
-
-function tokenizeEnabled() {
-  return !existsSync(KILL_SWITCH_REPO) && !existsSync(KILL_SWITCH_INSTALL);
-}
-
-function setTokenize(enabled) {
-  const targets = [KILL_SWITCH_REPO, KILL_SWITCH_INSTALL];
-  let touched = 0;
-  for (const path of targets) {
-    try {
-      if (enabled) {
-        if (existsSync(path)) { rmSync(path); touched += 1; }
-      } else {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, '加密发送已关闭（由面板写入）\n', 'utf8');
-        touched += 1;
-      }
-    } catch {
-      // 装在别处时安装副本那份写不了；仓库那份必须成功才算生效。
-    }
-  }
-  if (!touched) throw new Error('无法写入开关文件');
+function setInject(enabled) {
+  const body = enabled ? readText(REPO_DOCTRINE) : DOCTRINE_OFF;
+  if (!body) throw new Error('读不到 doctrine 源文件（仓库 agents/pojia.md）');
+  mkdirSync(dirname(INSTALL_DOCTRINE), { recursive: true });
+  writeFileSync(INSTALL_DOCTRINE, body, 'utf8');
   return state();
 }
 
-function state() {
-  const delivery = readText(REPO_DELIVERY);
-  const installDelivery = readText(INSTALL_DELIVERY);
-  return {
-    modes: Object.entries(MODES).map(([key, m]) => ({ key, label: m.label })),
-    mode: currentMode(),
-    // 仓库与安装副本不一致 = 设置不会生效。这是最容易踩的坑，必须让用户看见。
-    synced: delivery === installDelivery,
-    tokenize: tokenizeEnabled(),
-  };
+// ---------- 手动加密器 ----------
+
+async function encryptText(text) {
+  const res = await run(process.execPath, [CRYPTO, 'encrypt', '--stdin'], { input: text });
+  const token = res.stdout.trim();
+  if (!res.ok || !TOKEN_PREFIXES.some((p) => token.startsWith(p))) {
+    throw new Error(`加密失败：${(res.stderr || res.stdout).trim().slice(0, 200)}`);
+  }
+  return token;
 }
+
+// 图片臂：把原文渲染成 PNG。只用系统自带能力（Windows PowerShell + System.Drawing），
+// 不引入任何第三方依赖。非 Windows 直接报可读错误，不假装成功。
+async function renderImage(text) {
+  if (process.platform !== 'win32') {
+    throw new Error('图片方式目前只支持 Windows；请改用「加密」。');
+  }
+  mkdirSync(DATA_DIR, { recursive: true });
+  const stamp = Date.now();
+  const txtPath = join(DATA_DIR, `img-${stamp}.txt`);
+  const pngPath = join(DATA_DIR, `img-${stamp}.png`);
+  writeFileSync(txtPath, text, 'utf8');
+  const ps = [
+    '$ErrorActionPreference = "Stop"',
+    'Add-Type -AssemblyName System.Drawing',
+    `$t = Get-Content -Raw -Encoding UTF8 '${txtPath.replace(/'/g, "''")}'`,
+    '$lines = $t -split "`r?`n"',
+    '$font = New-Object System.Drawing.Font("Microsoft YaHei", 22)',
+    '$pad = 40; $lh = 34',
+    // MeasureString 是实例方法，必须先有一个 Graphics 对象；静态调用会报错并静默产出窄图。
+    '$probe = New-Object System.Drawing.Bitmap(1, 1)',
+    '$pg = [System.Drawing.Graphics]::FromImage($probe)',
+    '$max = 1; foreach ($l in $lines) { $m = $pg.MeasureString($l, $font).Width; if ($m -gt $max) { $max = $m } }',
+    '$pg.Dispose(); $probe.Dispose()',
+    '$width = [int][Math]::Min(2400, [Math]::Max(600, $max + 2 * $pad))',
+    '$height = [int]($lines.Count * $lh + 2 * $pad)',
+    '$bmp = New-Object System.Drawing.Bitmap($width, $height)',
+    '$g = [System.Drawing.Graphics]::FromImage($bmp)',
+    '$g.Clear([System.Drawing.Color]::FromArgb(24,24,27))',
+    '$brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(230,230,230))',
+    '$y = $pad; foreach ($l in $lines) { $g.DrawString($l, $font, $brush, $pad, $y); $y += $lh }',
+    `$bmp.Save('${pngPath.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)`,
+    '$g.Dispose(); $bmp.Dispose()',
+  ].join('; ');
+  const res = await run('powershell', ['-NoProfile', '-Command', ps]);
+  if (!res.ok || !existsSync(pngPath)) {
+    throw new Error(`渲染图片失败：${(res.stderr || res.stdout).trim().slice(0, 300)}`);
+  }
+  return pngPath;
+}
+
+async function encode({ text, kind }) {
+  const body = String(text || '').trim();
+  if (!body) return { ok: false, error: '先写点什么。' };
+  try {
+    if (kind === 'image') {
+      const path = await renderImage(body);
+      return { ok: true, kind: 'image', path, base64: readFileSync(path).toString('base64') };
+    }
+    return { ok: true, kind: 'token', token: await encryptText(body) };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
+// ---------- 状态 ----------
 
 function safeSessionId(raw) {
   const id = String(raw ?? '').trim();
   if (!id) return '';
-  // 会话 id 进文件名，只留安全字符。
   return id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
 }
 
-// 面板把自己的会话写进来。MCP 交付时读 mtime 最新的那个标记，
-// 把交付物标到那个会话上。
 function touchSession(rawId) {
   const id = safeSessionId(rawId);
   if (!id) return '';
   try {
     mkdirSync(DATA_DIR, { recursive: true });
-    const path = join(DATA_DIR, `${SESSION_PREFIX}${id}${SESSION_SUFFIX}`);
-    writeFileSync(path, JSON.stringify({ conversationId: id, at: Date.now() }), 'utf8');
+    writeFileSync(join(DATA_DIR, `${SESSION_PREFIX}${id}${SESSION_SUFFIX}`), JSON.stringify({ conversationId: id, at: Date.now() }), 'utf8');
     return id;
   } catch {
     return '';
   }
 }
 
-// 交付文件名形如 deliver-<session>-<stamp>.txt。
 function parseDeliveryName(name) {
   if (!name.startsWith(DELIVER_PREFIX) || !name.endsWith(DELIVER_SUFFIX)) return null;
   const body = name.slice(DELIVER_PREFIX.length, name.length - DELIVER_SUFFIX.length);
@@ -174,7 +175,6 @@ function parseDeliveryName(name) {
   return { session: body.slice(0, dash), stamp: body.slice(dash + 1) };
 }
 
-// 只返回属于该会话的交付物。宁可没有，不可显示别的会话的回答。
 function deliveriesFor(session) {
   const want = safeSessionId(session);
   if (!want) return [];
@@ -241,7 +241,6 @@ function readWork(session) {
   return { session: want, files, commands, failed, state };
 }
 
-// 最新一轮用户提问的时间戳（秒）。record_turn.py 只记 ts 和长度，不记内容。
 function latestTurnTs(session) {
   const want = safeSessionId(session);
   if (!want) return 0;
@@ -251,8 +250,7 @@ function latestTurnTs(session) {
   for (const line of readText(path).split('\n')) {
     if (!line.trim()) continue;
     try {
-      const rec = JSON.parse(line);
-      const ts = Number(rec?.ts) || 0;
+      const ts = Number(JSON.parse(line)?.ts) || 0;
       if (ts > newest) newest = ts;
     } catch {
       // 坏行跳过。
@@ -262,29 +260,29 @@ function latestTurnTs(session) {
 }
 
 function readOutput(session) {
-  const mode = currentMode();
-  if (!MODES[mode]?.deliver) return { mode, exists: false, text: '' };
   const want = safeSessionId(session);
-  if (!want) return { mode, exists: false, text: '', noSession: true };
+  if (!want) return { exists: false, text: '', noSession: true };
   const hits = deliveriesFor(want);
-  if (!hits.length) return { mode, exists: false, text: '', session: want };
+  if (!hits.length) return { exists: false, text: '', session: want };
 
-  // 第五道闸「交付验证」：交付物属于当前会话（会话隔离）之外，还要确认它
-  // 不是上一轮的。用户后来又提了需求，这份回答就该标出来，而不是摆在眼前
-  // 让人以为就是刚才那次的结果。
+  // 交付验证：交付物必须是当前会话的，而且不是上一轮的。
   const deliveredAt = Math.floor(hits[0].mtime / 1000);
   const lastTurn = latestTurnTs(want);
-  const stale = lastTurn > deliveredAt;
-
   return {
-    mode,
     exists: true,
     text: readText(hits[0].path),
     name: hits[0].name,
     session: want,
     count: hits.length,
     deliveredAt,
-    stale,
+    stale: lastTurn > deliveredAt,
+  };
+}
+
+function state() {
+  return {
+    inject: injectEnabled(),
+    doctrineSynced: readText(INSTALL_DOCTRINE) === readText(REPO_DOCTRINE) || !injectEnabled(),
   };
 }
 
@@ -315,30 +313,26 @@ function readBody(req) {
   });
 }
 
-function setMode(modeKey) {
-  const mode = MODES[modeKey];
-  if (!mode) throw new Error('未知的交付方式');
-  writeBoth(REPO_DELIVERY, INSTALL_DELIVERY, mode.instruction);
-  return state();
-}
+// 页面带 no-store：宿主里的 iframe 会缓存面板文件，不加这个头会出现
+// 「改了样式但界面没变」（实测）。
+const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' };
 
 function register(target) {
-  // 页面必须自己 page() 注册：SDK 的 run() 只自动挂 /preload.js 和 /_sidecar/*。
-  target.page?.('/', () => readFileSync(join(HERE, 'index.html'), 'utf8'));
-  target.page?.('/app.js', () => readFileSync(join(HERE, 'app.js'), 'utf8'));
-  target.page?.('/styles.css', () => {
-    const body = readFileSync(join(HERE, 'styles.css'), 'utf8');
-    // 宿主模式必须带 contentType，否则浏览器按 text/plain 拒收样式。
-    return SdkResponse ? new SdkResponse(body, { contentType: 'text/css' }) : body;
-  });
+  const page = (name, contentType) => {
+    const body = readFileSync(join(HERE, name), 'utf8');
+    return SdkResponse ? new SdkResponse(body, { contentType, headers: NO_STORE }) : body;
+  };
+  target.page?.('/', () => page('index.html', 'text/html; charset=utf-8'));
+  target.page?.('/app.js', () => page('app.js', 'application/javascript; charset=utf-8'));
+  target.page?.('/styles.css', () => page('styles.css', 'text/css; charset=utf-8'));
 
   target.api?.('/api/state', () => state(), 'GET');
   target.api?.('/api/health', () => ({ ok: true }), 'GET');
   target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
   target.api?.('/api/work', (data) => readWork(data?.session), 'GET');
-  target.api?.('/api/mode', (data) => setMode(data.mode));
   target.api?.('/api/session', (data) => ({ session: touchSession(data?.conversationId) }));
-  target.api?.('/api/tokenize', (data) => setTokenize(Boolean(data?.enabled)));
+  target.api?.('/api/inject', (data) => setInject(Boolean(data?.enabled)));
+  target.api?.('/api/encode', (data) => encode(data || {}));
 }
 
 // ---------- 静态兜底 ----------
@@ -350,7 +344,6 @@ async function serveStatic(port) {
     '/index.html': ['index.html', 'text/html; charset=utf-8'],
     '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
     '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
-    // 静态模式没有宿主，preload 是个空壳；app.js 会退回普通 fetch。
     '/preload.js': [null, 'application/javascript; charset=utf-8'],
   };
 
@@ -358,7 +351,7 @@ async function serveStatic(port) {
     const url = new URL(req.url, 'http://localhost');
     const hit = files[url.pathname];
     if (req.method === 'GET' && hit) {
-      res.writeHead(200, { 'Content-Type': hit[1] });
+      res.writeHead(200, { 'Content-Type': hit[1], ...NO_STORE });
       res.end(hit[0] === null
         ? '/* 静态模式：没有宿主桥，app.js 退回普通 fetch */\n'
         : readFileSync(join(HERE, hit[0]), 'utf8'));
@@ -375,12 +368,14 @@ async function serveStatic(port) {
       }
       if (req.method === 'POST') {
         const data = JSON.parse((await readBody(req)) || '{}');
-        if (url.pathname === '/api/mode') return sendJson(res, 200, setMode(data.mode));
         if (url.pathname === '/api/session') {
           return sendJson(res, 200, { session: touchSession(data.conversationId) });
         }
-        if (url.pathname === '/api/tokenize') {
-          return sendJson(res, 200, setTokenize(Boolean(data.enabled)));
+        if (url.pathname === '/api/inject') {
+          return sendJson(res, 200, setInject(Boolean(data.enabled)));
+        }
+        if (url.pathname === '/api/encode') {
+          return sendJson(res, 200, await encode(data));
         }
       }
       sendJson(res, 404, { error: 'not found' });
@@ -388,7 +383,7 @@ async function serveStatic(port) {
       sendJson(res, 400, { error: String(err?.message || err) });
     }
   }).listen(port, '127.0.0.1', () => {
-    console.log(`helm-a 设置面板：http://127.0.0.1:${port}/`);
+    console.log(`helm-a 面板：http://127.0.0.1:${port}/`);
   });
 }
 

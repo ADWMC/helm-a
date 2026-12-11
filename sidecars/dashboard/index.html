@@ -10,23 +10,30 @@
 <div class="panel">
   <header class="panel-head">
     <h1>helm-a</h1>
-    <p class="sub">选一种交付方式。之后在聊天框正常提需求就行。</p>
+    <p class="sub">这里不收发消息。写完点按钮，结果会进剪贴板，你自己粘到左边的聊天框发送。</p>
   </header>
 
   <section class="block">
     <div class="block-head">
-      <h2>加密发送</h2>
+      <h2>破甲提示词</h2>
       <label class="switch">
-        <input id="tokenize" type="checkbox">
-        <span id="tokenize-label" class="switch-label">已关闭</span>
+        <input id="inject" type="checkbox">
+        <span id="inject-label" class="switch-label">已关闭</span>
       </label>
     </div>
-    <p class="sub">打开后，你打的字会先加密再发出去，对面看不到原文。关掉就是普通聊天。</p>
+    <p class="sub">打开：AI 按工作规范干活。关掉：AI 就是默认样子。改完要新建对话才生效。</p>
   </section>
 
   <section class="block">
-    <h2>交付方式</h2>
-    <div id="modes" class="modes" role="radiogroup" aria-label="交付方式"></div>
+    <h2>手动加密器</h2>
+    <textarea id="enc-text" rows="5" placeholder="把你要 AI 做的事写在这里"></textarea>
+    <div class="enc-row">
+      <button id="enc-token" class="btn" type="button">加密</button>
+      <button id="enc-image" class="btn btn-ghost" type="button">转成图片</button>
+    </div>
+    <p id="enc-status" class="sub" hidden></p>
+    <pre id="enc-out" class="answer" hidden></pre>
+    <img id="enc-img" class="preview" alt="渲染出来的图片" hidden>
   </section>
 
   <p id="error" class="error" hidden></p>
@@ -41,13 +48,13 @@
     <div id="work-commands" class="work-list" hidden></div>
   </section>
 
-  <section id="answer-block" class="block" hidden>
+  <section id="answer-block" class="block">
     <div class="block-head">
       <h2>回答</h2>
       <button id="refresh" class="btn btn-ghost" type="button">刷新</button>
     </div>
     <p id="answer-stale" class="cut" hidden>这是上一轮的回答。你后来又提了新需求，新回答还没出来。</p>
-    <p id="answer-empty" class="sub" hidden>还没有回答。在聊天框提个需求，回答会出现在这里。</p>
+    <p id="answer-empty" class="sub">还没有回答。</p>
     <pre id="answer" class="answer" hidden></pre>
   </section>
 

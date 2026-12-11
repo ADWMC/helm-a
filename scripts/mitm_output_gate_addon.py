@@ -116,7 +116,10 @@ def _write(flow, kind: str, body: str, extra: dict) -> None:
         rec["body_head"] = body[:8000]
         rec.update(_parse(body))
     try:
-        (CAP / f"{flow.id}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 带上 kind：请求和响应原本都写 {flow.id}.json，响应到达时会把
+        # 请求记录覆盖掉，结果只剩 kind=resp，看不到上游到底收到了什么。
+        (CAP / f"{flow.id}.{kind}.json").write_text(
+            json.dumps(rec, ensure_ascii=False, indent=2), encoding="utf-8")
     except OSError:
         pass
 

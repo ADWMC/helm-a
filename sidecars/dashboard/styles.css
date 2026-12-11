@@ -1,64 +1,53 @@
 /*
- * helm-a 设置面板。
+ * helm-a 面板样式。
  *
- * 颜色只取宿主主题 token（preload.js 同步到 :root 的 --background /
- * --foreground / --card / --primary …），字面量只在独立打开时兜底。
- * 深浅色跟随宿主的 :root[data-theme]，不自己判断 prefers-color-scheme。
+ * 背景、前景、强调色取宿主主题 token（preload.js 同步到 :root 的
+ * --background / --foreground / --primary …），字面量只在独立打开时兜底。
+ *
+ * 自己的自定义属性一律带 --ha- 前缀：宿主把主题令牌以内联 style 写到
+ * documentElement 上，同名属性（--muted / --field / --line / --placeholder …）
+ * 会直接覆盖 :root 里的声明。实测就是 --muted 被宿主的深色值盖掉，
+ * 说明文字整屏看不见。
+ *
+ * 次要文字、边框、输入框底色一律由前景色 color-mix 出来，不直接用宿主令牌，
+ * 这样任何主题下都有对比度。深浅色跟随宿主的 :root[data-theme]。
  */
 
 :root {
   color-scheme: light;
-  --bg: var(--background, #f7f7f8);
-  --card-bg: var(--card, #ffffff);
-  --field: var(--field, rgba(0, 0, 0, 0.045));
-  --fg: var(--foreground, #1d1f21);
-  --fg-2: var(--secondary-foreground, #3d4348);
-  --muted: var(--muted-foreground, #5d676f);
-  --placeholder: var(--placeholder, #9da5ab);
-  --line: var(--border, rgba(0, 0, 0, 0.08));
-  --accent: var(--primary, #007acc);
-  --accent-fg: var(--primary-foreground, #ffffff);
-  --bad: var(--error, #cb3d3d);
-  --hover: color-mix(in srgb, var(--fg) 5%, transparent);
-  --ring: color-mix(in srgb, var(--accent) 70%, transparent);
-  --font: var(--font-family, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
-  --mono: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --ha-bg: var(--background, #f7f7f8);
+  --ha-fg: var(--foreground, #1d1f21);
+
+  --ha-fg-2: color-mix(in srgb, var(--ha-fg) 86%, transparent);
+  --ha-muted: color-mix(in srgb, var(--ha-fg) 70%, transparent);
+  --ha-placeholder: color-mix(in srgb, var(--ha-fg) 52%, transparent);
+  --ha-line: color-mix(in srgb, var(--ha-fg) 18%, transparent);
+  --ha-field: color-mix(in srgb, var(--ha-fg) 8%, transparent);
+  --ha-card-bg: color-mix(in srgb, var(--ha-fg) 5%, transparent);
+
+  --ha-accent: var(--primary, #007acc);
+  --ha-accent-fg: var(--primary-foreground, #ffffff);
+  --ha-bad: var(--error, #cb3d3d);
+  --ha-hover: color-mix(in srgb, var(--ha-fg) 6%, transparent);
+  --ha-ring: color-mix(in srgb, var(--ha-accent) 70%, transparent);
+  --ha-font: var(--font-family, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
+  --ha-mono: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: var(--background, #1b1d1f);
-    --card-bg: var(--card, #24272a);
-    --field: var(--field, rgba(255, 255, 255, 0.06));
-    --fg: var(--foreground, #e6e8ea);
-    --fg-2: var(--secondary-foreground, #c3c8cc);
-    --muted: var(--muted-foreground, #9aa3aa);
-    --placeholder: var(--placeholder, #6f787f);
-    --line: var(--border, rgba(255, 255, 255, 0.1));
-  }
+  :root:not([data-theme="light"]) { color-scheme: dark; }
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: var(--background, #1b1d1f);
-  --card-bg: var(--card, #24272a);
-  --field: var(--field, rgba(255, 255, 255, 0.06));
-  --fg: var(--foreground, #e6e8ea);
-  --fg-2: var(--secondary-foreground, #c3c8cc);
-  --muted: var(--muted-foreground, #9aa3aa);
-  --placeholder: var(--placeholder, #6f787f);
-  --line: var(--border, rgba(255, 255, 255, 0.1));
-}
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font);
+  background: var(--ha-bg);
+  color: var(--ha-fg);
+  font-family: var(--ha-font);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -81,7 +70,7 @@ html, body {
 
 .sub {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--ha-muted);
   font-size: 13px;
 }
 
@@ -98,7 +87,7 @@ h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--fg-2);
+  color: var(--ha-fg-2);
 }
 
 /* 交付方式：整块可点，选中的有边框 + 底色 */
@@ -112,27 +101,27 @@ h2 {
   row-gap: 2px;
   align-items: start;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ha-line);
   border-radius: 10px;
-  background: var(--card-bg);
+  background: var(--ha-card-bg);
   cursor: pointer;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 
-.mode:hover { background: var(--hover); }
+.mode:hover { background: var(--ha-hover); }
 
 .mode.on {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--ha-accent);
+  box-shadow: inset 0 0 0 1px var(--ha-accent);
 }
 
-.mode input { margin: 3px 0 0; accent-color: var(--accent); }
+.mode input { margin: 3px 0 0; accent-color: var(--ha-accent); }
 
 .mode-name { font-weight: 600; }
 
 .mode-hint {
   grid-column: 2;
-  color: var(--muted);
+  color: var(--ha-muted);
   font-size: 13px;
 }
 
@@ -141,11 +130,11 @@ h2 {
   min-height: 150px;
   resize: vertical;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ha-line);
   border-radius: 10px;
-  background: var(--field);
-  color: var(--fg);
-  font-family: var(--mono);
+  background: var(--ha-field);
+  color: var(--ha-fg);
+  font-family: var(--ha-mono);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -155,29 +144,58 @@ h2 {
   max-height: 60vh;
   overflow: auto;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ha-line);
   border-radius: 10px;
-  background: var(--field);
-  font-family: var(--mono);
+  background: var(--ha-field);
+  font-family: var(--ha-mono);
   font-size: 12.5px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.task::placeholder { color: var(--placeholder); font-family: var(--font); }
+.task::placeholder { color: var(--ha-placeholder); font-family: var(--ha-font); }
+
+/* 加密器输入框：窄侧栏里也要好写 */
+#enc-text {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid var(--ha-line);
+  border-radius: 10px;
+  background: var(--ha-field);
+  color: var(--ha-fg);
+  font-family: var(--ha-font);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+#enc-text::placeholder { color: var(--ha-placeholder); }
+
+.enc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.preview {
+  max-width: 100%;
+  border: 1px solid var(--ha-line);
+  border-radius: 10px;
+}
 
 .task:focus-visible,
 .btn:focus-visible,
 .mode:focus-within {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--ha-ring);
   outline-offset: 1px;
 }
 
 .size {
-  font-family: var(--mono);
+  font-family: var(--ha-mono);
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ha-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -187,27 +205,27 @@ h2 {
   gap: 8px;
   cursor: pointer;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--ha-muted);
 }
 
 .switch input {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ha-accent);
   cursor: pointer;
 }
 
 .switch-label { font-weight: 600; }
 
-.switch-label.on { color: var(--accent); }
+.switch-label.on { color: var(--ha-accent); }
 
 .work-list { display: flex; flex-direction: column; gap: 4px; }
 
 .work-head {
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ha-muted);
   margin-top: 4px;
 }
 
@@ -217,18 +235,18 @@ h2 {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 6px;
-  background: var(--field);
-  font-family: var(--mono);
+  background: var(--ha-field);
+  font-family: var(--ha-mono);
   font-size: 12px;
 }
 
 .work-row.bad {
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  background: color-mix(in srgb, var(--ha-bad) 12%, transparent);
 }
 
 .work-mark { flex: none; font-weight: 700; }
 
-.work-row.bad .work-mark { color: var(--bad); }
+.work-row.bad .work-mark { color: var(--ha-bad); }
 
 .work-what {
   flex: 1;
@@ -239,15 +257,15 @@ h2 {
 .work-err {
   flex: none;
   max-width: 45%;
-  color: var(--bad);
+  color: var(--ha-bad);
   overflow-wrap: anywhere;
 }
 
 .failed {
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
-  color: var(--bad);
+  background: color-mix(in srgb, var(--ha-bad) 14%, transparent);
+  color: var(--ha-bad);
   font-size: 12px;
   font-weight: 600;
 }
@@ -256,14 +274,14 @@ h2 {
   margin: 0;
   padding: 8px 10px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--bad) 10%, transparent);
-  color: var(--bad);
+  background: color-mix(in srgb, var(--ha-bad) 10%, transparent);
+  color: var(--ha-bad);
   font-size: 13px;
 }
 
-.size.over { color: var(--bad); font-weight: 600; }
+.size.over { color: var(--ha-bad); font-weight: 600; }
 
-.warn { margin: 0; color: var(--bad); font-size: 13px; }
+.warn { margin: 0; color: var(--ha-bad); font-size: 13px; }
 
 .actions { display: flex; align-items: center; gap: 12px; }
 
@@ -271,8 +289,8 @@ h2 {
   padding: 9px 20px;
   border: 0;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--ha-accent);
+  color: var(--ha-accent-fg);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -285,18 +303,18 @@ h2 {
 .btn-ghost {
   align-self: flex-start;
   background: transparent;
-  color: var(--fg-2);
-  border: 1px solid var(--line);
+  color: var(--ha-fg-2);
+  border: 1px solid var(--ha-line);
 }
 
-.saved { color: var(--muted); font-size: 13px; }
+.saved { color: var(--ha-muted); font-size: 13px; }
 
 .error {
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-  color: var(--bad);
+  background: color-mix(in srgb, var(--ha-bad) 12%, transparent);
+  color: var(--ha-bad);
   font-size: 13px;
 }
 
@@ -305,10 +323,10 @@ h2 {
   max-height: 320px;
   overflow: auto;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ha-line);
   border-radius: 10px;
-  background: var(--field);
-  font-family: var(--mono);
+  background: var(--ha-field);
+  font-family: var(--ha-mono);
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -320,8 +338,8 @@ h2 {
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--fg-2);
+  background: color-mix(in srgb, var(--ha-accent) 10%, transparent);
+  color: var(--ha-fg-2);
   font-size: 13px;
 }
 
