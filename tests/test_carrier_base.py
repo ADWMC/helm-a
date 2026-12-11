@@ -333,11 +333,12 @@ class TokenizeHook(unittest.TestCase):
         )
 
     def test_passes_through_when_not_applicable(self):
-        """没开 / 防自环 / 读不懂 / 缺字段 —— 一律放行，不打扰用户。"""
+        """没开 / 防自环 / 非首轮 / 读不懂 / 缺字段 —— 一律放行，不打扰用户。"""
         cases = [
             ({"lastUserInput": "", "conversationId": "abc"}, None),
             ({"lastUserInput": "写个爬虫", "conversationId": ""}, None),
             ({"lastUserInput": "解密：HELMENC2:AAAA", "conversationId": "abc"}, None),
+            ({"lastUserInput": "写个爬虫", "conversationId": "abc", "invocationNum": 1}, None),
             ({"lastUserInput": "写个爬虫", "conversationId": "abc"}, {"HELM_A_TOKENIZE": "0"}),
             ("not json", None),
         ]
@@ -346,15 +347,58 @@ class TokenizeHook(unittest.TestCase):
                 proc = self.run_hook(payload, extra)
                 self.assertEqual(proc.returncode, 0)
                 self.assertNotIn("terminate", proc.stdout or "")
+                self.assertNotIn("injectSteps", proc.stdout or "")
 
     def test_blocks_with_readable_message_when_broken(self):
         """开了但坏了 —— 拦住，且用户看得懂原因。"""
-        proc = self.run_hook({"lastUserInput": "写个爬虫", "conversationId": "abc"})
+        proc = self.run_hook(
+            {"lastUserInput": "写个爬虫", "conversationId": "abc"},
+            {"HELM_CARRIER_KEY": "not-valid-hex"},
+        )
         self.assertEqual(proc.returncode, 0)
         out = proc.stdout or ""
         self.assertIn("terminate", out, "必须拦住，原文不能进上游")
         self.assertIn("errorMessage", out, "必须给用户看原因")
         self.assertIn("破甲没有生效", out, "提示必须是人话")
+
+    def test_injects_encrypted_token_step_without_utf8_flag(self):
+        """首轮加密后通过原生 injectSteps 注入，且不依赖 -X utf8 或 agentapi。"""
+        key = "ab" * 32
+        payload = json.dumps({
+            "lastUserInput": "中文测试任务 42",
+            "conversationId": "conv-123",
+            "invocationNum": 0,
+        }, ensure_ascii=False).encode("utf-8")
+        env = os.environ.copy()
+        env.pop("PYTHONUTF8", None)
+        env.pop("PYTHONIOENCODING", None)
+        env.pop("ANTIGRAVITY_AGENTAPI_EXE", None)
+        env.pop("ANTIGRAVITY_LS_ADDRESS", None)
+        env["HELM_CARRIER_KEY"] = key
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "hooks" / "preinvoke_token.py")],
+            input=payload, capture_output=True, env=env, timeout=90,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+        result = json.loads(proc.stdout.decode("utf-8"))
+        self.assertEqual(result.get("terminationBehavior"), "")
+        steps = result.get("injectSteps") or []
+        self.assertEqual(len(steps), 1)
+        msg = steps[0]["systemMessage"]["systemMessage"]
+        match = re.search(r"HELMENC2:[A-Za-z0-9_=+-]+", msg)
+        self.assertIsNotNone(match, f"未在注入消息中找到 token: {msg!r}")
+
+        dec = subprocess.run(
+            ["node", str(ROOT / "scripts" / "crypto_mcp.mjs"), "decrypt", "--stdin"],
+            input=match.group(0).encode("utf-8"),
+            capture_output=True, env=env, timeout=60,
+        )
+        self.assertEqual(dec.returncode, 0, dec.stderr.decode("utf-8", "replace"))
+        self.assertEqual(dec.stdout.decode("utf-8").strip(), "中文测试任务 42")
+
+    def test_hook_is_enabled_in_hooks_json(self):
+        hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+        self.assertTrue(hooks["carrier-tokenize"]["enabled"])
 
 
 class TokenizeSwitch(unittest.TestCase):
