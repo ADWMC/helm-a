@@ -5,7 +5,7 @@
 const $ = (sel) => document.querySelector(sel);
 const I18N = window.HELM_I18N;
 const t = I18N.t;
-const state = { inject: false, stopContinue: true, mode: 'file', modes: [], session: '' };
+const state = { inject: false, stopContinue: true, mode: 'file', modes: [], session: '', pojia: null };
 
 function ownSession() {
   const bridge = window.sidecar;
@@ -111,7 +111,7 @@ async function encode(kind) {
   setEncStatus(t('enc.working'), false);
   showError('');
   try {
-    const res = await call('/api/encode', { text, kind });
+    const res = await call('/api/encode', { text, kind, session: state.session });
     if (!res.ok) {
       setEncStatus(res.error || t('enc.failed'), true);
       return;
@@ -321,6 +321,13 @@ async function registerSession() {
   try {
     const data = await call('/api/session', { conversationId: id });
     state.session = data.session || '';
+    state.pojia = data.pojia === true;
+    const warn = $('#agent-warning');
+    if (warn) {
+      const off = Boolean(state.session) && state.pojia === false;
+      warn.hidden = !off;
+      warn.textContent = off ? t('warn.agent') : '';
+    }
   } catch {
     state.session = '';
   }

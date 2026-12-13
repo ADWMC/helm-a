@@ -22,6 +22,8 @@ import sys
 import time
 from pathlib import Path
 
+from helm_gate import is_pojia
+
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PLUGIN_ROOT / "sidecars" / "dashboard" / "data"
 
@@ -49,6 +51,9 @@ def main() -> int:
         raw = sys.stdin.read() or "{}"
         event = json.loads(raw)
         if not isinstance(event, dict):
+            return 0
+        if not is_pojia(event):
+            print(json.dumps({}))
             return 0
         record = build_record(event)
         if record is None:

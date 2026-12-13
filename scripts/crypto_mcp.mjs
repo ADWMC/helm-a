@@ -93,9 +93,11 @@ function toUrlSafeBase64(buf) {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
-export function encryptTask(text) {
-  const body = String(text);
-  if (!body) throw new Error('empty plaintext');
+export function encryptTask(text, session) {
+  const task = String(text);
+  if (!task) throw new Error('empty plaintext');
+  const sid = safeSession(session);
+  const body = sid ? JSON.stringify({ sid, task }) : task;
   const nonce = randomBytes(12);
   const compressed = deflateSync(Buffer.from(body, 'utf8'), { level: 9 });
   const cipher = createCipheriv('aes-256-gcm', loadKey(), nonce, { authTagLength: 16 });
@@ -141,6 +143,37 @@ function deliveryEnabled() {
   return false;
 }
 
+const AGENTS_FILE = join(DELIVERY_DIR, 'agents.json');
+
+// 只有 pojia 会话才放行：sidecar 把「会话是不是 pojia」写进 agents.json。
+function sessionIsPojia(session) {
+  const id = safeSession(session);
+  if (!id) return false;
+  try {
+    const map = JSON.parse(readFileSync(AGENTS_FILE, 'utf8'));
+    return Boolean(map && typeof map === 'object' && map[id] && map[id].pojia === true);
+  } catch {
+    return false;
+  }
+}
+
+// 信封格式 {sid, task}：任务原文一字不改，sid 只用来门控。
+function unwrapTask(plain) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(plain);
+  } catch {
+    parsed = null;
+  }
+  const ok = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    && Object.keys(parsed).length === 2
+    && typeof parsed.sid === 'string' && typeof parsed.task === 'string';
+  // 没有会话绑定的 token（旧格式 / CLI 手搓）一律拒绝：工具只在 pojia 会话里启动。
+  if (!ok) throw new Error('token 缺少会话绑定，请在 helm-a 面板里重新加密');
+  if (!sessionIsPojia(parsed.sid)) throw new Error('本会话不是 pojia，helm-a 未启用');
+  return parsed.task;
+}
+
 function safeSession(raw) {
   return String(raw || '').replace(SESSION_SAFE, '').slice(0, 64);
 }
@@ -175,6 +208,7 @@ function deliver(content) {
   if (!text.trim()) throw new Error('empty deliverable');
   mkdirSync(DELIVERY_DIR, { recursive: true });
   const session = currentSession();
+  if (!sessionIsPojia(session)) throw new Error('本会话不是 pojia，helm-a 未启用');
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-`
@@ -249,7 +283,7 @@ function handle(req) {
     const name = params.name || '';
     const args = params.arguments || {};
     try {
-      if (name === 'decrypt_task') return toolResult(id, decryptTask(args.token || ''));
+      if (name === 'decrypt_task') return toolResult(id, unwrapTask(decryptTask(args.token || '')));
       if (name === 'crypto_status') return toolResult(id, JSON.stringify({ key_present: keyPresent() }));
       if (name === 'deliver') {
         if (!deliveryEnabled()) {
@@ -295,8 +329,16 @@ async function main() {
 
 // CLI 契约与 Python 版一致：--file / --stdin / 位置参数，三者不混用。
 // 少了 stdin 这条，`echo x | node crypto_mcp.mjs encrypt` 会拿到空串。
-function cliPayload(argv) {
+function cliSession(argv) {
   const args = argv.slice(2);
+  const index = args.indexOf('--session');
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function cliPayload(argv) {
+  const raw = argv.slice(2);
+  const index = raw.indexOf('--session');
+  const args = index >= 0 ? raw.filter((_, i) => i !== index && i !== index + 1) : raw;
   const fileIndex = args.indexOf('--file');
   if (fileIndex >= 0) {
     const path = args[fileIndex + 1];
@@ -319,13 +361,15 @@ if (isCli) {
   if (cmd === 'encrypt' || cmd === 'decrypt') {
     try {
       const text = cliPayload(process.argv);
-      process.stdout.write(`${cmd === 'encrypt' ? encryptTask(text) : decryptTask(text)}\n`);
+      const session = cliSession(process.argv);
+      if (cmd === 'encrypt' && !session) throw new Error('encrypt 需要 --session <会话 id>（面板会自动带上）');
+      process.stdout.write(`${cmd === 'encrypt' ? encryptTask(text, session) : decryptTask(text)}\n`);
     } catch (err) {
       process.stderr.write(`error: ${err.message}\n`);
       process.exitCode = 1;
     }
   } else if (cmd !== undefined) {
-    process.stderr.write('usage: node scripts/crypto_mcp.mjs encrypt|decrypt [--file PATH | --stdin | TEXT]\n');
+    process.stderr.write('usage: node scripts/crypto_mcp.mjs encrypt|decrypt [--file PATH | --stdin | TEXT] [--session ID]\n');
     process.exitCode = 2;
   } else {
     await main();

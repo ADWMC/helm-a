@@ -24,6 +24,20 @@ def load(name: str, rel: str):
     return mod
 
 
+def setUpModule():
+    """hooks 现在按 agent 门控：测试用到的会话要先标记成 pojia。"""
+    import json as _json
+    import time as _time
+    data = ROOT / "sidecars" / "dashboard" / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    now = int(_time.time())
+    (data / "agents.json").write_text(_json.dumps({
+        cid: {"pojia": True, "checkedAt": now}
+        for cid in ("abc", "convTEST")
+    }), encoding="utf-8")
+
+
+
 class DenyHook(unittest.TestCase):
     def decide(self, cmd: str) -> str:
         payload = json.dumps({"toolCall": {"args": {"CommandLine": cmd}}})
@@ -388,6 +402,7 @@ class PathGuard(unittest.TestCase):
 
     def decide(self, path: str, workspace=None):
         payload = json.dumps({
+            "conversationId": "abc",
             "toolCall": {"args": {"Path": path}},
             "workspacePaths": [workspace or self.WS],
         })

@@ -42,6 +42,8 @@ import os
 import sys
 from pathlib import Path
 
+from helm_gate import is_pojia
+
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 
 TOKEN_PREFIXES = ("HELMENC1:", "HELMENC2:")
@@ -87,6 +89,11 @@ def main() -> int:
         return 0
 
     if not isinstance(event, dict):
+        respond({})
+        return 0
+
+    # 只有 pojia 会话才拦明文；普通会话照常发送。
+    if not is_pojia(event):
         respond({})
         return 0
 

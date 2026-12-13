@@ -15,6 +15,8 @@ import json
 import os
 import re
 import sys
+
+from helm_gate import is_pojia
 import time
 from pathlib import Path
 
@@ -150,6 +152,11 @@ def main() -> int:
         data = {}
     if not isinstance(data, dict):
         data = {}
+
+    # 只有 pojia 会话才自动继续；普通会话被拦就停，别延长它的回合。
+    if not is_pojia(data):
+        print(json.dumps({}))
+        return 0
 
     if disabled():
         print("{}")

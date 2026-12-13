@@ -25,10 +25,13 @@ And it is not just chat: the assistant finishes the work, with code, documents, 
 
 2. **Open the panel**: the helm-a tab on the right side of Antigravity. The top right corner switches between 中文 and English.
 
-3. **Write the task → press "Encrypt" → paste into the chat box → Enter**
+3. **Pick the agent**: in the model dropdown of the chat input, choose **Main Agent → pojia**; a `pojia` chip appears on the input.
+   Without it the working doctrine is not in force (the assistant answers as its default self). On the command line use `agy --agent pojia`.
+
+4. **Write the task → press "Encrypt" → paste into the chat box → Enter**
    The token is already on your clipboard.
 
-4. **The answer shows up in the panel's "Answer" section**, and the artifacts are in your workspace.
+5. **The answer shows up in the panel's "Answer" section**, and the artifacts are in your workspace.
 
 ## The four panel blocks
 
@@ -45,6 +48,9 @@ The panel never sends messages and never stores tasks: the input surface is the 
 
 **What happens if I just type in the chat box?**
 It is blocked with a pointer to the panel. The message is not sent.
+
+**The assistant says it is Antigravity, or it ignores the working doctrine**
+The Main Agent of that conversation is not pojia. Pick it as in step 3, then start a new conversation.
 
 **The panel does nothing.**
 Check for a red line at the top (missing python or node). If there is none, press "Refresh" in the "Answer" section.

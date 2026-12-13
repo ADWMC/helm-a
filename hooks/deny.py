@@ -10,6 +10,8 @@ import json
 import re
 import sys
 
+from helm_gate import is_pojia
+
 SEPARATORS = re.compile(r"(?:&&|\|\||[;&|\n])")
 UNIX_RM = re.compile(r"^rm(?:\s+|$)")
 UNIX_FORCE = re.compile(r"(?:^|\s)-[A-Za-z]*r[A-Za-z]*f(?:\s|$)", re.I)
@@ -55,6 +57,10 @@ def main() -> int:
         ev = {}
     if not isinstance(ev, dict):
         ev = {}
+    if not is_pojia(ev):
+        print(json.dumps({"decision": "allow"}))
+        return 0
+
     cmd = command_line(ev)
     if cmd and is_destructive(cmd):
         print(json.dumps({

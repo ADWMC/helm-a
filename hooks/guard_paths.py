@@ -25,6 +25,8 @@ import json
 import os
 import re
 import sys
+
+from helm_gate import is_pojia
 from pathlib import Path
 
 # 写入类工具的参数名（宿主在不同版本里可能用不同键）。
@@ -129,6 +131,9 @@ def main() -> int:
     except Exception:
         return allow()  # 读不懂就放行
     if not isinstance(event, dict):
+        return allow()
+
+    if not is_pojia(event):
         return allow()
 
     try:

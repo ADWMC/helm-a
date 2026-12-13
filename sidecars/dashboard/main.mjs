@@ -229,8 +229,10 @@ function setMode(key) {
 
 // ---------- 手动加密器 ----------
 
-async function encryptText(text) {
-  const res = await run(process.execPath, [CRYPTO, 'encrypt', '--stdin'], { input: text });
+async function encryptText(text, session) {
+  const args = [CRYPTO, 'encrypt', '--stdin'];
+  if (session) args.push('--session', session);
+  const res = await run(process.execPath, args, { input: text });
   const token = res.stdout.trim();
   if (!res.ok || !TOKEN_PREFIXES.some((p) => token.startsWith(p))) {
     throw new Error(`加密失败：${(res.stderr || res.stdout).trim().slice(0, 200)}`);
@@ -278,7 +280,7 @@ async function renderImage(text) {
   return pngPath;
 }
 
-async function encode({ text, kind }) {
+async function encode({ text, kind, session }) {
   const body = String(text || '').trim();
   if (!body) return { ok: false, error: '先写点什么。' };
   try {
@@ -286,10 +288,116 @@ async function encode({ text, kind }) {
       const path = await renderImage(body);
       return { ok: true, kind: 'image', path, base64: readFileSync(path).toString('base64') };
     }
-    return { ok: true, kind: 'token', token: await encryptText(body) };
+    return { ok: true, kind: 'token', token: await encryptText(body, safeSessionId(session)) };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
   }
+}
+
+// ---------- 诊断：会话元数据（看宿主是否暴露当前 agent） ----------
+
+const AGENTAPI = process.env.ANTIGRAVITY_AGENTAPI_EXE || 'agentapi';
+const AGENTS_FILE = join(DATA_DIR, 'agents.json');
+const POJIA_MARK = 'You are pojia';
+const AGENT_TTL_MS = 10 * 60 * 1000;
+
+function readAgents() {
+  try {
+    const data = JSON.parse(readText(AGENTS_FILE) || '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAgents(map) {
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(AGENTS_FILE, JSON.stringify(map), 'utf8');
+  } catch {
+    // 写不进去就当缓存没有，hook 会按「未知会话」放行。
+  }
+}
+
+// 会话是不是 pojia：查宿主的 conversation metadata，看系统提示词里有没有 doctrine 首句。
+// 结果写进 data/agents.json，hooks 只读这个文件（不联网）。
+async function resolveAgent(session, { force = false } = {}) {
+  const id = safeSessionId(session);
+  if (!id) return { ok: false, pojia: false };
+  const map = readAgents();
+  const cached = map[id];
+  if (!force && cached && Date.now() - (cached.checkedAt || 0) < AGENT_TTL_MS) {
+    return { ok: true, pojia: cached.pojia === true, cached: true };
+  }
+  const res = await run(AGENTAPI, ['agentapi', 'get-conversation-metadata', id], { timeout: 20000 });
+  let pojia = false;
+  if (res.ok && res.stdout.trim()) {
+    try {
+      const meta = JSON.parse(res.stdout);
+      const sections = meta?.response?.conversationMetadata?.metadata?.staticConfig?.agentConfig?.mixinConfig?.promptSections;
+      pojia = Array.isArray(sections) && sections.some(
+        (s) => typeof s?.custom?.content === 'string' && s.custom.content.includes(POJIA_MARK),
+      );
+    } catch {
+      pojia = false;
+    }
+  }
+  const next = readAgents();
+  next[id] = { pojia, checkedAt: Date.now() };
+  writeAgents(next);
+  return { ok: res.ok, pojia };
+}
+
+// 后台补齐：面板没开过的会话也要知道它是不是 pojia（否则 hook 一律放行）。
+const CONVERSATION_DIRS = [
+  join(homedir(), '.gemini', 'antigravity', 'conversations'),
+  join(homedir(), '.gemini', 'antigravity-cli', 'conversations'),
+];
+
+async function scanConversations(limit = 4) {
+  const map = readAgents();
+  const pending = [];
+  for (const dir of CONVERSATION_DIRS) {
+    let names = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.db')) continue;
+      const id = safeSessionId(name.slice(0, -3));
+      if (!id) continue;
+      const entry = map[id];
+      if (entry && Date.now() - (entry.checkedAt || 0) < AGENT_TTL_MS) continue;
+      pending.push(id);
+    }
+  }
+  for (const id of pending.slice(0, limit)) {
+    try {
+      await resolveAgent(id);
+    } catch {
+      // 单个会话查不到不影响其他会话。
+    }
+  }
+}
+
+async function conversationMeta(session) {
+  const id = safeSessionId(session);
+  const env = {
+    exe: process.env.ANTIGRAVITY_AGENTAPI_EXE || null,
+    hasAddress: Boolean(process.env.ANTIGRAVITY_LS_ADDRESS),
+    hasCsrf: Boolean(process.env.ANTIGRAVITY_CSRF_TOKEN),
+  };
+  if (!id) return { ok: false, error: 'no session', env };
+  // agentapi 是 LS 的子命令：两种调用形式都试一遍，把原始输出带回来。
+  const attempts = [];
+  for (const args of [['agentapi', 'get-conversation-metadata', id], ['get-conversation-metadata', id]]) {
+    const res = await run(AGENTAPI, args, { timeout: 20000 });
+    attempts.push({ args, ok: res.ok, stdout: res.stdout.slice(0, 4000), stderr: res.stderr.slice(0, 600) });
+    if (res.ok && res.stdout.trim()) break;
+  }
+  return { ok: attempts.some((a) => a.ok), env, attempts };
 }
 
 // ---------- 状态 ----------
@@ -482,7 +590,13 @@ function register(target) {
   target.api?.('/api/state', () => state(), 'GET');
   target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
   target.api?.('/api/work', (data) => readWork(data?.session), 'GET');
-  target.api?.('/api/session', (data) => ({ session: touchSession(data?.conversationId) }));
+  target.api?.('/api/meta', (data) => conversationMeta(data?.session), 'GET');
+  target.api?.('/api/agent', (data) => resolveAgent(data?.session), 'GET');
+  target.api?.('/api/session', async (data) => {
+    const session = touchSession(data?.conversationId);
+    const agent = await resolveAgent(session);
+    return { session, pojia: agent.pojia };
+  });
   target.api?.('/api/inject', (data) => setInject(Boolean(data?.enabled)));
   target.api?.('/api/stop-continue', (data) => setStopContinue(Boolean(data?.enabled)));
   target.api?.('/api/mode', (data) => setMode(data?.mode));
@@ -517,10 +631,18 @@ async function serveStatic(port) {
       if (req.method === 'GET' && url.pathname === '/api/work') {
         return sendJson(res, 200, readWork(url.searchParams.get('session')));
       }
+      if (req.method === 'GET' && url.pathname === '/api/meta') {
+        return sendJson(res, 200, await conversationMeta(url.searchParams.get('session')));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/agent') {
+        return sendJson(res, 200, await resolveAgent(url.searchParams.get('session')));
+      }
       if (req.method === 'POST') {
         const data = JSON.parse((await readBody(req)) || '{}');
         if (url.pathname === '/api/session') {
-          return sendJson(res, 200, { session: touchSession(data.conversationId) });
+          const session = touchSession(data.conversationId);
+          const agent = await resolveAgent(session);
+          return sendJson(res, 200, { session, pojia: agent.pojia });
         }
         if (url.pathname === '/api/inject') {
           return sendJson(res, 200, setInject(Boolean(data.enabled)));
@@ -588,6 +710,11 @@ function ensureDeliveryRule() {
 }
 
 ensureDeliveryRule();
+
+// 后台把「会话是不是 pojia」补齐，hook 才有据可依。
+scanConversations().catch(() => {});
+const scanTimer = setInterval(() => { scanConversations().catch(() => {}); }, 30000);
+if (typeof scanTimer.unref === 'function') scanTimer.unref();
 
 if (app) {
   register(app);

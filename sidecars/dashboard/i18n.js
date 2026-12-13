@@ -60,6 +60,7 @@
 
       'warn.python': '明文拦截未生效：找不到 python（hooks 用 python 启动，失败时宿主放行）',
       'warn.node': '加密通道不可用：找不到 node（carrier-crypto MCP 用 node 启动）',
+      'warn.agent': '本会话的 agent 不是 pojia，helm-a 在这里不生效（拦截、工具、记录都不会启动）。在输入框的模型下拉里选 Main Agent → pojia。',
     },
     en: {
       'head.sub': 'This panel never sends messages. Write, press a button, then paste into the chat box on the left.',
@@ -117,6 +118,7 @@
 
       'warn.python': 'Plaintext guard is inactive: python was not found (hooks run through python; the host lets the turn through when they fail).',
       'warn.node': 'Encrypted channel unavailable: node was not found (the carrier-crypto MCP server runs through node).',
+      'warn.agent': 'The agent of this conversation is not pojia, so helm-a is inactive here (no guard, no tools, no recording). Pick Main Agent → pojia in the model dropdown.',
     },
   };
 
