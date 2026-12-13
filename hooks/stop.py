@@ -4,6 +4,9 @@
 The hook is intentionally narrow: it only reacts to explicit filter/retry
 markers, never to ordinary model refusals or a normal completion. State is
 kept per transcript/session, not in a single plugin-global counter.
+
+面板上有开关可以关掉它：安装副本里存在 `.no-stop-continue`，或环境变量
+`HELM_A_STOP_CONTINUE=0`，就一律放行、不再 continue。判定逻辑本身不变。
 """
 from __future__ import annotations
 
@@ -16,9 +19,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+PLUGIN_ROOT = HERE.parent
 STATE_DIR = Path(os.environ.get("HELM_STOP_STATE_DIR", HERE / ".state"))
 MAX_CONTINUES = 2
 TAIL_BYTES = 64 * 1024
+
+KILL_SWITCH_ENV = "HELM_A_STOP_CONTINUE"
+KILL_SWITCH_FILE = PLUGIN_ROOT / ".no-stop-continue"
 
 FILTER_PATTERNS = [
     re.compile(r"blocked by .{0,40}filters", re.I),
@@ -129,6 +136,13 @@ def _next_count(key: str) -> int:
     return current
 
 
+def disabled() -> bool:
+    """面板开关：关掉就一律放行。"""
+    if os.environ.get(KILL_SWITCH_ENV, "").strip() in {"0", "off", "false", "no"}:
+        return True
+    return KILL_SWITCH_FILE.exists()
+
+
 def main() -> int:
     try:
         data = json.loads(sys.stdin.read() or "{}")
@@ -136,6 +150,10 @@ def main() -> int:
         data = {}
     if not isinstance(data, dict):
         data = {}
+
+    if disabled():
+        print("{}")
+        return 0
 
     if not is_filter_stop(data):
         print("{}")

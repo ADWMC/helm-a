@@ -2,7 +2,7 @@
 // 不发消息、不存任务——输入面是官方聊天框，用户自己粘贴。
 
 const $ = (sel) => document.querySelector(sel);
-const state = { inject: false, session: '' };
+const state = { inject: false, policy: true, qualify: false, stopContinue: true, mode: 'file', modes: [], session: '' };
 
 function ownSession() {
   const bridge = window.sidecar;
@@ -53,6 +53,70 @@ $('#inject').addEventListener('change', async () => {
   try {
     apply(await call('/api/inject', { enabled: $('#inject').checked }));
     setEncStatus('已保存。新建一个对话后生效。', false);
+  } catch (err) {
+    showError(`切换失败：${err.message}`);
+    await load();
+  }
+});
+
+// ---------- 安全策略开关 ----------
+
+function renderPolicy() {
+  const box = $('#policy');
+  const label = $('#policy-label');
+  if (!box || !label) return;
+  box.checked = state.policy;
+  label.textContent = state.policy ? '已开启' : '已关闭';
+  label.classList.toggle('on', state.policy);
+}
+
+$('#policy').addEventListener('change', async () => {
+  showError('');
+  try {
+    apply(await call('/api/policy', { enabled: $('#policy').checked }));
+    setEncStatus('已保存。新建一个对话后生效。', false);
+  } catch (err) {
+    showError(`切换失败：${err.message}`);
+    await load();
+  }
+});
+
+// ---------- 提前定性开关 ----------
+
+function renderQualify() {
+  const box = $('#qualify');
+  const label = $('#qualify-label');
+  if (!box || !label) return;
+  box.checked = state.qualify;
+  label.textContent = state.qualify ? '已开启' : '已关闭';
+  label.classList.toggle('on', state.qualify);
+}
+
+$('#qualify').addEventListener('change', async () => {
+  showError('');
+  try {
+    apply(await call('/api/qualify', { enabled: $('#qualify').checked }));
+  } catch (err) {
+    showError(`切换失败：${err.message}`);
+    await load();
+  }
+});
+
+// ---------- 被拦后自动继续开关 ----------
+
+function renderStopContinue() {
+  const box = $('#stop-continue');
+  const label = $('#stop-continue-label');
+  if (!box || !label) return;
+  box.checked = state.stopContinue;
+  label.textContent = state.stopContinue ? '已开启' : '已关闭';
+  label.classList.toggle('on', state.stopContinue);
+}
+
+$('#stop-continue').addEventListener('change', async () => {
+  showError('');
+  try {
+    apply(await call('/api/stop-continue', { enabled: $('#stop-continue').checked }));
   } catch (err) {
     showError(`切换失败：${err.message}`);
     await load();
@@ -113,6 +177,52 @@ async function encode(kind) {
 
 $('#enc-token').addEventListener('click', () => encode('token'));
 $('#enc-image').addEventListener('click', () => encode('image'));
+
+// ---------- 回答去哪 ----------
+
+const MODE_HINT = {
+  chat: '回答直接写在聊天里。',
+  file: '成品写进文件，总结交到这个面板。',
+};
+
+function renderModes() {
+  const box = $('#modes');
+  if (!box) return;
+  box.textContent = '';
+  for (const mode of state.modes) {
+    const label = document.createElement('label');
+    label.className = 'mode' + (mode.key === state.mode ? ' on' : '');
+
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'mode';
+    input.value = mode.key;
+    input.checked = mode.key === state.mode;
+    input.addEventListener('change', async () => {
+      state.mode = mode.key;
+      renderModes();
+      showError('');
+      try {
+        apply(await call('/api/mode', { mode: mode.key }));
+        loadAnswer();
+      } catch (err) {
+        showError(`切换失败：${err.message}`);
+        await load();
+      }
+    });
+
+    const name = document.createElement('span');
+    name.className = 'mode-name';
+    name.textContent = mode.label;
+
+    const hint = document.createElement('span');
+    hint.className = 'mode-hint';
+    hint.textContent = MODE_HINT[mode.key] || '';
+
+    label.append(input, name, hint);
+    box.append(label);
+  }
+}
 
 // ---------- 状态 ----------
 
@@ -175,6 +285,7 @@ async function loadWork() {
 }
 
 async function loadAnswer() {
+  if (state.mode === 'chat') return;
   const empty = $('#answer-empty');
   const out = $('#answer');
   const stale = $('#answer-stale');
@@ -215,7 +326,19 @@ $('#refresh').addEventListener('click', () => {
 
 function apply(data) {
   state.inject = Boolean(data.inject);
+  state.policy = data.policy !== false;
+  state.qualify = data.qualify === true;
+  state.stopContinue = data.stopContinue !== false;
+  state.modes = data.modes || [];
+  state.mode = data.mode || 'file';
   renderInject();
+  renderPolicy();
+  renderQualify();
+  renderStopContinue();
+  renderModes();
+  // 「直接对话」下面板不会有交付物，整块收起来。
+  const answerBlock = $('#answer-block');
+  if (answerBlock) answerBlock.hidden = state.mode === 'chat';
   const sync = $('#sync');
   sync.hidden = state.inject ? Boolean(data.doctrineSynced) : true;
   sync.textContent = '插件实际加载的提示词和仓库里的不一致，重新安装插件可以修复。';

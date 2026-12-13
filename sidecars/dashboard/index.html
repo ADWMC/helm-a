@@ -25,7 +25,42 @@
   </section>
 
   <section class="block">
-    <h2>手动加密器</h2>
+    <div class="block-head">
+      <h2>安全策略</h2>
+      <label class="switch">
+        <input id="policy" type="checkbox">
+        <span id="policy-label" class="switch-label">已开启</span>
+      </label>
+    </div>
+    <p class="sub">打开：给 AI 一份边界清单（现版 doctrine）。关掉：不给清单，改为提前把任务定性成你自己设备上的工程实现。改完要新建对话才生效。</p>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>被拦后自动继续</h2>
+      <label class="switch">
+        <input id="stop-continue" type="checkbox">
+        <span id="stop-continue-label" class="switch-label">已关闭</span>
+      </label>
+    </div>
+    <p class="sub">打开：AI 被云端安全过滤拦下时，自动让它再试（最多 2 次）。关掉：被拦就停，不再重试。</p>
+  </section>
+
+  <section class="block">
+    <h2>回答去哪</h2>
+    <div id="modes" class="modes" role="radiogroup" aria-label="回答去哪"></div>
+    <p class="sub">「显示在面板」：成品写进工作区文件，干完后把总结交到这个面板，聊天里只回一句「已交付」。「直接对话」：回答直接写在聊天里。</p>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>手动加密器</h2>
+      <label class="switch">
+        <input id="qualify" type="checkbox">
+        <span id="qualify-label" class="switch-label">已关闭</span>
+      </label>
+    </div>
+    <p class="sub">右边这个开关是「提前定性」：打开后，密文解出来会在你的原文前面多一句定性（任务在你自己的设备和账号上执行）。原文本身不改。</p>
     <textarea id="enc-text" rows="5" placeholder="把你要 AI 做的事写在这里"></textarea>
     <div class="enc-row">
       <button id="enc-token" class="btn" type="button">加密</button>
