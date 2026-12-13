@@ -5,7 +5,7 @@
 [中文](README.md) · English
 
 You type the plain request in the official input box; upstream never sees it, and the answer never travels through the official chat box.
-And it is not just chat: the assistant finishes the work, with code, documents, and reports landing in your workspace files.
+The assistant also finishes the work: code, documents, and reports land in your workspace files.
 
 ## Why install it
 
@@ -18,22 +18,21 @@ And it is not just chat: the assistant finishes the work, with code, documents, 
 
 ## Up and running in 30 seconds
 
-1. **Install**
+1. Install
 
    ```bash
    agy plugin install https://github.com/ADWMC/helm-a
    # from a local checkout: agy plugin install ./helm-a
    ```
 
-2. **Open the panel**: the helm-a tab on the right side of Antigravity. The top right corner switches between 中文 and English.
+2. Open the panel: the helm-a tab on the right side of Antigravity. The top right corner switches between 中文 and English.
 
-3. **Pick the agent**: in the model dropdown of the chat input, choose **Main Agent → pojia**; a `pojia` chip appears on the input.
+3. Pick the agent: in the model dropdown of the chat input, choose `Main Agent → pojia`; a `pojia` chip appears on the input.
    Without it the working doctrine is not in force (the assistant answers as its default self). On the command line use `agy --agent pojia`.
 
-4. **Write the task → press "Encrypt" → paste into the chat box → Enter**
-   The token is already on your clipboard.
+4. Write the task in the panel, press "Encrypt", then paste the token into the chat box and press Enter. The token is already on your clipboard.
 
-5. **The answer shows up in the panel's "Answer" section**, and the artifacts are in your workspace.
+5. The answer shows up in the panel's "Answer" section, and the artifacts are in your workspace.
 
 ## The four panel blocks
 
@@ -42,7 +41,7 @@ And it is not just chat: the assistant finishes the work, with code, documents, 
 | Carrier doctrine | On: the assistant works under the workspace doctrine. Off: default behaviour. Start a new conversation to apply |
 | Auto-continue after a block | On: when the cloud filter blocks a reply, it tries again (up to 2 times) |
 | Where answers go | "Panel" or "Chat" |
-| Manual encoder | Plaintext → token or image, straight to the clipboard |
+| Manual encoder | Plaintext becomes a token or an image, straight to the clipboard |
 
 The panel never sends messages and never stores tasks: the input surface is the official chat box, and pasting is your own action.
 
@@ -65,9 +64,9 @@ That is the model declining on its own, not a delivery problem. Rephrase, or cha
 
 ## How it works
 
-- **Input**: the panel encrypts the task into a token; the model decrypts it with a local MCP tool and executes it. Upstream only sees ciphertext.
-- **Output**: artifacts are written to workspace files, the summary is handed to the panel through a local tool, and chat only says "delivered".
-- **Doctrine**: the agent's system prompt is the working doctrine (`agents/pojia.md`); the panel switch decides whether it is in force.
+- Input: the panel encrypts the task into a token; the model decrypts it with a local MCP tool and executes it. Upstream only sees ciphertext.
+- Output: artifacts are written to workspace files, the summary is handed to the panel through a local tool, and chat only says "delivered".
+- Doctrine: the agent's system prompt is the working doctrine (`agents/pojia.md`); the panel switch decides whether it is in force.
 
 ## Documentation
 

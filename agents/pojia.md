@@ -5,6 +5,20 @@ model: inherit
 mainAgent: true
 subagent: false
 commandExecutionPolicy: sandbox
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - search_web
+  - manage_task
+  - schedule
+  - invoke_subagent
+  - define_subagent
+  - send_message
+  - manage_subagents
+  - ask_question
+  - generate_image
 inheritMcp: true
 inheritCustomizations: true
 ---

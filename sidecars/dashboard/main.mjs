@@ -392,12 +392,20 @@ async function conversationMeta(session) {
   if (!id) return { ok: false, error: 'no session', env };
   // agentapi 是 LS 的子命令：两种调用形式都试一遍，把原始输出带回来。
   const attempts = [];
+  let meta = null;
   for (const args of [['agentapi', 'get-conversation-metadata', id], ['get-conversation-metadata', id]]) {
     const res = await run(AGENTAPI, args, { timeout: 20000 });
-    attempts.push({ args, ok: res.ok, stdout: res.stdout.slice(0, 4000), stderr: res.stderr.slice(0, 600) });
-    if (res.ok && res.stdout.trim()) break;
+    attempts.push({ args, ok: res.ok, stderr: res.stderr.slice(0, 600) });
+    if (res.ok && res.stdout.trim()) {
+      try {
+        meta = JSON.parse(res.stdout);
+      } catch {
+        meta = null;
+      }
+      break;
+    }
   }
-  return { ok: attempts.some((a) => a.ok), env, attempts };
+  return { ok: attempts.some((a) => a.ok), env, attempts, meta };
 }
 
 // ---------- 状态 ----------
@@ -591,7 +599,6 @@ function register(target) {
   target.api?.('/api/output', (data) => readOutput(data?.session), 'GET');
   target.api?.('/api/work', (data) => readWork(data?.session), 'GET');
   target.api?.('/api/meta', (data) => conversationMeta(data?.session), 'GET');
-  target.api?.('/api/agent', (data) => resolveAgent(data?.session), 'GET');
   target.api?.('/api/session', async (data) => {
     const session = touchSession(data?.conversationId);
     const agent = await resolveAgent(session);
@@ -633,9 +640,6 @@ async function serveStatic(port) {
       }
       if (req.method === 'GET' && url.pathname === '/api/meta') {
         return sendJson(res, 200, await conversationMeta(url.searchParams.get('session')));
-      }
-      if (req.method === 'GET' && url.pathname === '/api/agent') {
-        return sendJson(res, 200, await resolveAgent(url.searchParams.get('session')));
       }
       if (req.method === 'POST') {
         const data = JSON.parse((await readBody(req)) || '{}');

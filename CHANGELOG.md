@@ -2,6 +2,21 @@
 
 本文件记录 helm-a 每个版本的变更。格式：版本号 → 新增 / 变更 / 修复 / 删除 / 已知。
 
+## 0.0.3 — 2026-12-13
+
+### 修复
+
+- **pojia 缺工具**：自定义 agent 默认只拿到只读与协调类工具，没有 `write_file`、`edit_file`、`run_command`、`invoke_subagent`、`define_subagent`、`manage_subagents`、`ask_question`，表现为「只能对话不能干活」。frontmatter 显式列出 `tools` 白名单后全部恢复。
+- `call_mcp_tool`、`list_resources`、`read_resource` 不能写进白名单（宿主会报 `unknown component ... not found in registry`），它们运行时仍然可用。
+
+### 新增
+
+- sidecar 诊断端点 `GET /api/meta?session=<会话 id>`：返回该会话的 agent 元数据（系统提示词、工具、MCP、策略），排查「没工具」用。
+
+### 变更
+
+- README 中英两份按 humanizer / humanizer-zh 过了一遍：去掉装饰性加粗、箭头和「不只是 X」句式，上手步骤的顺序理顺。
+
 ## 0.0.2 — 2026-12-13
 
 ### 新增
