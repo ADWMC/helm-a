@@ -11,7 +11,7 @@
 // 宿主读的是安装副本（~/.gemini/config/plugins/helm-a/），不是仓库。
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -431,6 +431,7 @@ function state() {
   return {
     inject,
     doctrineSynced: readText(INSTALL_DOCTRINE) === expected,
+    warnings: DEP_WARNINGS,
     stopContinue: stopContinueEnabled(),
     modes: Object.entries(MODES).map(([key, m]) => ({ key, label: m.label })),
     mode: currentMode(),
@@ -475,6 +476,7 @@ function register(target) {
   };
   target.page?.('/', () => page('index.html', 'text/html; charset=utf-8'));
   target.page?.('/app.js', () => page('app.js', 'application/javascript; charset=utf-8'));
+  target.page?.('/i18n.js', () => page('i18n.js', 'application/javascript; charset=utf-8'));
   target.page?.('/styles.css', () => page('styles.css', 'text/css; charset=utf-8'));
 
   target.api?.('/api/state', () => state(), 'GET');
@@ -496,6 +498,7 @@ async function serveStatic(port) {
     '/index.html': ['index.html', 'text/html; charset=utf-8'],
     '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
     '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
+    '/i18n.js': ['i18n.js', 'application/javascript; charset=utf-8'],
     '/preload.js': [null, 'application/javascript; charset=utf-8'],
   };
 
@@ -542,6 +545,49 @@ async function serveStatic(port) {
 }
 
 try { mkdirSync(DATA_DIR, { recursive: true }); } catch { /* 面板只读也能用 */ }
+
+// ---------- 启动自检 ----------
+
+function hasCommand(cmd) {
+  try {
+    const res = spawnSync(cmd, ['--version'], { timeout: 5000, windowsHide: true });
+    return !res.error && res.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+// hooks 用 python 启动；命令失败时宿主按 fail-open 放行，明文会直接发到上游。
+// 缺 python 必须说出口，不能静默。缺 node 时加密通道起不来，同样要说。
+function dependencyWarnings() {
+  const warnings = [];
+  if (!hasCommand('python')) {
+    warnings.push({ code: 'python', text: '明文拦截未生效：找不到 python（hooks 用 python 启动，失败时宿主放行）' });
+  }
+  if (!hasCommand('node')) {
+    warnings.push({ code: 'node', text: '加密通道不可用：找不到 node（carrier-crypto MCP 用 node 启动）' });
+  }
+  return warnings;
+}
+
+const DEP_WARNINGS = dependencyWarnings();
+
+// 交付规则被 gitignore，不随插件分发。新装后缺失 → deliver 工具不暴露、面板交付静默失效。
+// 宿主读的是安装副本，所以只看安装副本；它缺失就补，仓库那份有就沿用，没有就用默认模式。
+function ensureDeliveryRule() {
+  const install = readText(INSTALL_DELIVERY);
+  if (install && install.includes('# 交付方式：')) return;
+  const repo = readText(REPO_DELIVERY);
+  const source = repo && repo.includes('# 交付方式：') ? repo : MODES[DEFAULT_MODE].instruction;
+  try {
+    mkdirSync(dirname(INSTALL_DELIVERY), { recursive: true });
+    writeFileSync(INSTALL_DELIVERY, source, 'utf8');
+  } catch {
+    // 写不进去就保持现状；面板会显示 mode 仍是默认值。
+  }
+}
+
+ensureDeliveryRule();
 
 if (app) {
   register(app);

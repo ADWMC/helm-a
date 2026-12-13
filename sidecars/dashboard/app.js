@@ -1,7 +1,10 @@
-// helm-a 面板：破甲提示词开关 + 手动加密器 + 状态。
+// helm-a 面板：破甲提示词开关 + 回答去哪 + 手动加密器 + 状态。
 // 不发消息、不存任务——输入面是官方聊天框，用户自己粘贴。
+// 文案走 i18n.js（window.HELM_I18N），静态文案由 index.html 的 data-i18n 驱动。
 
 const $ = (sel) => document.querySelector(sel);
+const I18N = window.HELM_I18N;
+const t = I18N.t;
 const state = { inject: false, stopContinue: true, mode: 'file', modes: [], session: '' };
 
 function ownSession() {
@@ -21,7 +24,7 @@ async function call(path, body) {
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+  if (!res.ok) throw new Error(data.error || t('error.requestFailed', { status: res.status }));
   return data;
 }
 
@@ -38,13 +41,20 @@ function setEncStatus(text, bad) {
   el.classList.toggle('cut', Boolean(bad));
 }
 
+function warningText(warning) {
+  if (typeof warning === 'string') return warning;
+  const key = 'warn.' + warning.code;
+  const localized = t(key);
+  return localized === key ? (warning.text || warning.code) : localized;
+}
+
 // ---------- 破甲提示词开关 ----------
 
 function renderInject() {
   const box = $('#inject');
   const label = $('#inject-label');
   box.checked = state.inject;
-  label.textContent = state.inject ? '已开启' : '已关闭';
+  label.textContent = state.inject ? t('switch.on') : t('switch.off');
   label.classList.toggle('on', state.inject);
 }
 
@@ -52,9 +62,8 @@ $('#inject').addEventListener('change', async () => {
   showError('');
   try {
     apply(await call('/api/inject', { enabled: $('#inject').checked }));
-    setEncStatus('已保存。新建一个对话后生效。', false);
   } catch (err) {
-    showError(`切换失败：${err.message}`);
+    showError(t('error.switchFailed', { msg: err.message }));
     await load();
   }
 });
@@ -66,7 +75,7 @@ function renderStopContinue() {
   const label = $('#stop-continue-label');
   if (!box || !label) return;
   box.checked = state.stopContinue;
-  label.textContent = state.stopContinue ? '已开启' : '已关闭';
+  label.textContent = state.stopContinue ? t('switch.on') : t('switch.off');
   label.classList.toggle('on', state.stopContinue);
 }
 
@@ -75,7 +84,7 @@ $('#stop-continue').addEventListener('change', async () => {
   try {
     apply(await call('/api/stop-continue', { enabled: $('#stop-continue').checked }));
   } catch (err) {
-    showError(`切换失败：${err.message}`);
+    showError(t('error.switchFailed', { msg: err.message }));
     await load();
   }
 });
@@ -96,15 +105,15 @@ async function encode(kind) {
   out.hidden = true;
   img.hidden = true;
   if (!text.trim()) {
-    setEncStatus('先写点什么。', true);
+    setEncStatus(t('enc.empty'), true);
     return;
   }
-  setEncStatus('正在处理…', false);
+  setEncStatus(t('enc.working'), false);
   showError('');
   try {
     const res = await call('/api/encode', { text, kind });
     if (!res.ok) {
-      setEncStatus(res.error || '处理失败。', true);
+      setEncStatus(res.error || t('enc.failed'), true);
       return;
     }
     if (res.kind === 'token') {
@@ -112,9 +121,9 @@ async function encode(kind) {
       out.hidden = false;
       try {
         await navigator.clipboard.writeText(res.token);
-        setEncStatus('已复制到剪贴板。去左边聊天框粘贴（Ctrl+V）发送。', false);
+        setEncStatus(t('enc.copiedToken'), false);
       } catch {
-        setEncStatus('没能自动复制：手动选中上面这串密文，复制后粘到左边聊天框。', true);
+        setEncStatus(t('enc.copyFailedToken'), true);
       }
       return;
     }
@@ -123,12 +132,12 @@ async function encode(kind) {
     try {
       const blob = b64ToBlob(res.base64, 'image/png');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      setEncStatus('图片已复制到剪贴板。去左边聊天框粘贴（Ctrl+V）发送，粘贴后不要再打字。', false);
+      setEncStatus(t('enc.copiedImage'), false);
     } catch {
-      setEncStatus('没能自动复制图片：在上面这张图上点右键 → 复制图片，再去左边聊天框粘贴。', true);
+      setEncStatus(t('enc.copyFailedImage'), true);
     }
   } catch (err) {
-    setEncStatus(`处理失败：${err.message}`, true);
+    setEncStatus(t('enc.failedWith', { msg: err.message }), true);
   }
 }
 
@@ -136,11 +145,6 @@ $('#enc-token').addEventListener('click', () => encode('token'));
 $('#enc-image').addEventListener('click', () => encode('image'));
 
 // ---------- 回答去哪 ----------
-
-const MODE_HINT = {
-  chat: '回答直接写在聊天里。',
-  file: '成品写进文件，总结交到这个面板。',
-};
 
 function renderModes() {
   const box = $('#modes');
@@ -163,18 +167,22 @@ function renderModes() {
         apply(await call('/api/mode', { mode: mode.key }));
         loadAnswer();
       } catch (err) {
-        showError(`切换失败：${err.message}`);
+        showError(t('error.switchFailed', { msg: err.message }));
         await load();
       }
     });
 
     const name = document.createElement('span');
     name.className = 'mode-name';
-    name.textContent = mode.label;
+    const nameKey = 'mode.' + mode.key;
+    const localized = t(nameKey);
+    name.textContent = localized === nameKey ? mode.label : localized;
 
     const hint = document.createElement('span');
     hint.className = 'mode-hint';
-    hint.textContent = MODE_HINT[mode.key] || '';
+    const hintKey = nameKey + '.hint';
+    const localizedHint = t(hintKey);
+    hint.textContent = localizedHint === hintKey ? '' : localizedHint;
 
     label.append(input, name, hint);
     box.append(label);
@@ -228,12 +236,12 @@ async function loadWork() {
     const failed = data.failed || 0;
     block.hidden = !files.length && !commands.length;
 
-    renderWorkList($('#work-files'), '改了文件', files);
-    renderWorkList($('#work-commands'), '跑了命令', commands);
+    renderWorkList($('#work-files'), t('work.files'), files);
+    renderWorkList($('#work-commands'), t('work.commands'), commands);
 
     const badge = $('#work-failed');
     badge.hidden = !failed;
-    badge.textContent = `${failed} 步没成`;
+    badge.textContent = t('work.failed', { n: failed });
 
     $('#work-cut').hidden = data.state !== 'cut';
   } catch {
@@ -251,7 +259,7 @@ async function loadAnswer() {
     out.hidden = true;
     stale.hidden = true;
     empty.hidden = false;
-    empty.textContent = '这个面板还没绑定对话。在左边打开或新建一个对话，回答会出现在这里。';
+    empty.textContent = t('answer.noSession');
     return;
   }
 
@@ -261,7 +269,7 @@ async function loadAnswer() {
       out.hidden = true;
       stale.hidden = true;
       empty.hidden = false;
-      empty.textContent = '这个对话还没有交付物。';
+      empty.textContent = t('answer.noDeliver');
       return;
     }
     empty.hidden = true;
@@ -272,7 +280,7 @@ async function loadAnswer() {
     out.hidden = true;
     stale.hidden = true;
     empty.hidden = false;
-    empty.textContent = `读取回答失败：${err.message}`;
+    empty.textContent = t('answer.readFailed', { msg: err.message });
   }
 }
 
@@ -294,7 +302,14 @@ function apply(data) {
   if (answerBlock) answerBlock.hidden = state.mode === 'chat';
   const sync = $('#sync');
   sync.hidden = state.inject ? Boolean(data.doctrineSynced) : true;
-  sync.textContent = '插件实际加载的提示词和仓库里的不一致，重新安装插件可以修复。';
+  sync.textContent = t('sync.mismatch');
+  // 依赖缺失必须看得见：缺 python 时明文拦截静默失效。
+  const deps = $('#deps-warning');
+  if (deps) {
+    const list = (data.warnings || []).map(warningText);
+    deps.hidden = !list.length;
+    deps.textContent = list.join(' / ');
+  }
 }
 
 async function registerSession() {
@@ -319,8 +334,22 @@ async function load() {
     loadAnswer();
     loadWork();
   } catch (err) {
-    showError(`读取设置失败：${err.message}`);
+    showError(t('error.loadFailed', { msg: err.message }));
   }
 }
 
+// ---------- 语言 ----------
+
+const langToggle = $('#lang-toggle');
+if (langToggle) langToggle.addEventListener('click', () => I18N.toggle());
+
+window.addEventListener('helm-a-lang', () => {
+  renderInject();
+  renderStopContinue();
+  renderModes();
+  loadAnswer();
+  loadWork();
+});
+
+I18N.apply(document);
 load();

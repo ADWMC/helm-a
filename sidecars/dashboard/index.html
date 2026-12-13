@@ -9,69 +9,74 @@
 <body>
 <div class="panel">
   <header class="panel-head">
-    <h1>helm-a</h1>
-    <p class="sub">这里不收发消息。写完点按钮，结果会进剪贴板，你自己粘到左边的聊天框发送。</p>
+    <div class="head-row">
+      <h1>helm-a</h1>
+      <button id="lang-toggle" class="btn btn-ghost" type="button" data-i18n="lang.toggle">EN</button>
+    </div>
+    <p class="sub" data-i18n="head.sub">这里不收发消息。写完点按钮，结果会进剪贴板，你自己粘到左边的聊天框发送。</p>
   </header>
+
+  <p id="deps-warning" class="warn" hidden></p>
 
   <section class="block">
     <div class="block-head">
-      <h2>破甲提示词</h2>
+      <h2 data-i18n="inject.title">破甲提示词</h2>
       <label class="switch">
         <input id="inject" type="checkbox">
         <span id="inject-label" class="switch-label">已关闭</span>
       </label>
     </div>
-    <p class="sub">打开：AI 按工作规范干活。关掉：AI 就是默认样子。改完要新建对话才生效。</p>
+    <p class="sub" data-i18n="inject.sub">打开：AI 按工作规范干活。关掉：AI 就是默认样子。改完要新建对话才生效。</p>
   </section>
 
-<section class="block">
+  <section class="block">
     <div class="block-head">
-      <h2>被拦后自动继续</h2>
+      <h2 data-i18n="stop.title">被拦后自动继续</h2>
       <label class="switch">
         <input id="stop-continue" type="checkbox">
         <span id="stop-continue-label" class="switch-label">已关闭</span>
       </label>
     </div>
-    <p class="sub">打开：AI 被云端安全过滤拦下时，自动让它再试（最多 2 次）。关掉：被拦就停，不再重试。</p>
+    <p class="sub" data-i18n="stop.sub">打开：AI 被云端安全过滤拦下时，自动让它再试（最多 2 次）。关掉：被拦就停，不再重试。</p>
   </section>
 
   <section class="block">
-    <h2>回答去哪</h2>
-    <div id="modes" class="modes" role="radiogroup" aria-label="回答去哪"></div>
-    <p class="sub">「显示在面板」：成品写进工作区文件，干完后把总结交到这个面板，聊天里只回一句「已交付」。「直接对话」：回答直接写在聊天里。</p>
+    <h2 data-i18n="modes.title">回答去哪</h2>
+    <div id="modes" class="modes" role="radiogroup" aria-label="回答去哪" data-i18n-aria="modes.aria"></div>
+    <p class="sub" data-i18n="modes.sub">「显示在面板」：成品写进工作区文件，干完后把总结交到这个面板，聊天里只回一句「已交付」。「直接对话」：回答直接写在聊天里。</p>
   </section>
 
   <section class="block">
-    <h2>手动加密器</h2>
-<textarea id="enc-text" rows="5" placeholder="把你要 AI 做的事写在这里"></textarea>
+    <h2 data-i18n="enc.title">手动加密器</h2>
+    <textarea id="enc-text" rows="5" placeholder="把你要 AI 做的事写在这里" data-i18n-placeholder="enc.placeholder"></textarea>
     <div class="enc-row">
-      <button id="enc-token" class="btn" type="button">加密</button>
-      <button id="enc-image" class="btn btn-ghost" type="button">转成图片</button>
+      <button id="enc-token" class="btn" type="button" data-i18n="enc.token">加密</button>
+      <button id="enc-image" class="btn btn-ghost" type="button" data-i18n="enc.image">转成图片</button>
     </div>
     <p id="enc-status" class="sub" hidden></p>
     <pre id="enc-out" class="answer" hidden></pre>
-    <img id="enc-img" class="preview" alt="渲染出来的图片" hidden>
+    <img id="enc-img" class="preview" alt="渲染出来的图片" data-i18n-alt="enc.alt" hidden>
   </section>
 
   <p id="error" class="error" hidden></p>
 
   <section id="work-block" class="block" hidden>
     <div class="block-head">
-      <h2>做了什么</h2>
+      <h2 data-i18n="work.title">做了什么</h2>
       <span id="work-failed" class="failed" hidden></span>
     </div>
-    <p id="work-cut" class="cut" hidden>这一轮没做完：改到一半就停了，下面是已经生效的部分。</p>
+    <p id="work-cut" class="cut" hidden data-i18n="work.cut">这一轮没做完：改到一半就停了，下面是已经生效的部分。</p>
     <div id="work-files" class="work-list" hidden></div>
     <div id="work-commands" class="work-list" hidden></div>
   </section>
 
   <section id="answer-block" class="block">
     <div class="block-head">
-      <h2>回答</h2>
-      <button id="refresh" class="btn btn-ghost" type="button">刷新</button>
+      <h2 data-i18n="answer.title">回答</h2>
+      <button id="refresh" class="btn btn-ghost" type="button" data-i18n="answer.refresh">刷新</button>
     </div>
-    <p id="answer-stale" class="cut" hidden>这是上一轮的回答。你后来又提了新需求，新回答还没出来。</p>
-    <p id="answer-empty" class="sub">还没有回答。</p>
+    <p id="answer-stale" class="cut" hidden data-i18n="answer.stale">这是上一轮的回答。你后来又提了新需求，新回答还没出来。</p>
+    <p id="answer-empty" class="sub" data-i18n="answer.empty">还没有回答。</p>
     <pre id="answer" class="answer" hidden></pre>
   </section>
 
@@ -80,6 +85,7 @@
   </footer>
 </div>
 <script src="/preload.js"></script>
+<script src="/i18n.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

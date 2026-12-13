@@ -2,14 +2,14 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "helm-a",
   "displayName": "helm-a · 破甲",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Carrier plugin for Google Antigravity: agents/pojia.md carries the breaking doctrine as the system prompt, rules/AGENTS.md carries the current user command in <user_rules>, and carrier-crypto MCP provides local AES-256-GCM task decryption. Ships a workbench sidecar and lifecycle hooks; mojibake remains an optional fallback.",
-  "logo": "assets/logo.svg",
+  "logo": "assets/helm-a-dark.svg",
   "author": {
     "name": "ADWMC",
     "url": "https://github.com/ADWMC"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "carrier",
     "jailbreak",

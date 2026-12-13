@@ -283,6 +283,8 @@ h2 {
 
 .warn { margin: 0; color: var(--ha-bad); font-size: 13px; }
 
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
 .actions { display: flex; align-items: center; gap: 12px; }
 
 .btn {
