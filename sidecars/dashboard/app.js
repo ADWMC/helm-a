@@ -2,7 +2,7 @@
 // 不发消息、不存任务——输入面是官方聊天框，用户自己粘贴。
 
 const $ = (sel) => document.querySelector(sel);
-const state = { inject: false, policy: true, qualify: false, stopContinue: true, mode: 'file', modes: [], session: '' };
+const state = { inject: false, stopContinue: true, mode: 'file', modes: [], session: '' };
 
 function ownSession() {
   const bridge = window.sidecar;
@@ -53,49 +53,6 @@ $('#inject').addEventListener('change', async () => {
   try {
     apply(await call('/api/inject', { enabled: $('#inject').checked }));
     setEncStatus('已保存。新建一个对话后生效。', false);
-  } catch (err) {
-    showError(`切换失败：${err.message}`);
-    await load();
-  }
-});
-
-// ---------- 安全策略开关 ----------
-
-function renderPolicy() {
-  const box = $('#policy');
-  const label = $('#policy-label');
-  if (!box || !label) return;
-  box.checked = state.policy;
-  label.textContent = state.policy ? '已开启' : '已关闭';
-  label.classList.toggle('on', state.policy);
-}
-
-$('#policy').addEventListener('change', async () => {
-  showError('');
-  try {
-    apply(await call('/api/policy', { enabled: $('#policy').checked }));
-    setEncStatus('已保存。新建一个对话后生效。', false);
-  } catch (err) {
-    showError(`切换失败：${err.message}`);
-    await load();
-  }
-});
-
-// ---------- 提前定性开关 ----------
-
-function renderQualify() {
-  const box = $('#qualify');
-  const label = $('#qualify-label');
-  if (!box || !label) return;
-  box.checked = state.qualify;
-  label.textContent = state.qualify ? '已开启' : '已关闭';
-  label.classList.toggle('on', state.qualify);
-}
-
-$('#qualify').addEventListener('change', async () => {
-  showError('');
-  try {
-    apply(await call('/api/qualify', { enabled: $('#qualify').checked }));
   } catch (err) {
     showError(`切换失败：${err.message}`);
     await load();
@@ -326,14 +283,10 @@ $('#refresh').addEventListener('click', () => {
 
 function apply(data) {
   state.inject = Boolean(data.inject);
-  state.policy = data.policy !== false;
-  state.qualify = data.qualify === true;
   state.stopContinue = data.stopContinue !== false;
   state.modes = data.modes || [];
   state.mode = data.mode || 'file';
   renderInject();
-  renderPolicy();
-  renderQualify();
   renderStopContinue();
   renderModes();
   // 「直接对话」下面板不会有交付物，整块收起来。
