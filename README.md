@@ -2,6 +2,8 @@
 
 **给 Antigravity 装一个不撒谎的 AI 操作员。**
 
+[English](README.en.md) · 中文
+
 你在官方输入框里打原文，上游看不到原文；回答也不经过官方聊天框。
 而且不只是聊天：AI 真的把活干完，代码、文档、报告落到工作区文件里。
 
@@ -80,6 +82,15 @@
 | [`BOUNDARIES.md`](docs/BOUNDARIES.md) | 宿主硬契约、已经证伪的路 |
 | [`PLUGIN.md`](docs/PLUGIN.md) | 插件入口全表与坑 |
 | [`PANEL.md`](docs/PANEL.md) | 面板说明 |
+
+## 社区
+
+如果这个项目帮你把活干成了，请点一个 Star ⭐
+
+用法问题、想法、报 bug 都欢迎：
+
+- Telegram 群：<https://t.me/helm_xD>
+- QQ 群：213266664
 
 ## 许可
 

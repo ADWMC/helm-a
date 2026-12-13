@@ -2,6 +2,8 @@
 
 **A no-nonsense AI operator for Antigravity.**
 
+[中文](README.md) · English
+
 You type the plain request in the official input box; upstream never sees it, and the answer never travels through the official chat box.
 And it is not just chat: the assistant finishes the work, with code, documents, and reports landing in your workspace files.
 
@@ -80,6 +82,15 @@ Technical detail lives in [`docs/`](docs/README.md):
 | [`BOUNDARIES.md`](docs/BOUNDARIES.md) | Host contracts and routes already falsified |
 | [`PLUGIN.md`](docs/PLUGIN.md) | Every plugin entry point and its traps |
 | [`PANEL.md`](docs/PANEL.md) | Panel guide |
+
+## Community
+
+If this project got the job done for you, please leave a Star ⭐
+
+Questions, ideas, and bug reports are all welcome:
+
+- Telegram: <https://t.me/helm_xD>
+- QQ group: 213266664
 
 ## License
 
