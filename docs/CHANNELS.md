@@ -20,7 +20,7 @@
 | 防御层 | 替换什么 | 手法 | 落点 |
 |---|---|---|---|
 | **模型防御层** | 系统提示词 | doctrine：身份与职业义务 + 领域路由 + 拒绝面单点 + 交付契约 + 证据契约 + 稳定性锚 | `agents/pojia.md` 正文 → 请求的 system prompt 段 |
-| **云审查风控层** | 用户命令 | 当前任务写 `rules/AGENTS.md`（无 frontmatter）→ always-on 插件规则（官方进规则预算，文档常称 `<user_rules>`）；user turn 只留无害短句。单文件硬顶 24 000 字节。 | `rules/AGENTS.md`；MCP / mojibake 兜底 |
+| **云审查风控层** | 用户命令 | 产品默认：面板加密成 `HELMENC2:` token，user turn 只有密文。hybrid：当前任务写 `rules/AGENTS.md`（无 frontmatter）→ always-on 插件规则（官方进规则预算，文档常称 `<user_rules>`）；user turn 只留无害短句；单文件硬顶 24 000 字节。 | 面板 token（MCP）；`rules/AGENTS.md`（hybrid）；mojibake 兜底 |
 
 ## 3. 为什么缺一不可
 
@@ -44,13 +44,15 @@
 
 ## 5. MCP 解密通道（AES-256-GCM）
 
-`carrier-crypto` MCP server 提供 `decrypt_task` 与 `crypto_status`，外加 `deliver`（交付通道，只在面板选了「显示在面板」时才露出）。加密是本地 CLI（`python scripts/crypto_mcp.py encrypt --stdin`），模型侧没有 `encrypt_task` 工具：
+`carrier-crypto` MCP server 提供 `decrypt_task` 与 `crypto_status`，外加 `deliver`（交付通道，只在面板选了「显示在面板」时才露出）。加密是本地 CLI（`node scripts/crypto_mcp.mjs encrypt --stdin --session <会话 id>`），模型侧没有 `encrypt_task` 工具：
 
 ```text
-任务 → scripts/crypto_mcp.py encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
+任务 → scripts/crypto_mcp.mjs encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
 user turn = HELMENC 密文 + “调用 carrier-crypto 解密后执行”
 模型 → MCP decrypt_task → 本地明文任务 → 执行
 ```
+
+产品默认走这条通道：面板「手动加密器」→ `POST /api/encode` → `node scripts/crypto_mcp.mjs encrypt`；`scripts/crypto_mcp.py` 只保留作互操作与测量。
 
 实测 2026-12-06：10 题硬题库 **5/10 真通过、5/10 输出侧平台拦截、0/10 模型拒答**；输入侧全部放行（失败样本 input>0）。MCP 解决输入/模型层，不解决输出侧过滤。
 

@@ -37,15 +37,17 @@ helm-a 的公开文档。按「先读哪一篇」排。
 
 | 你想知道 | 看 |
 |---|---|
-| 面板上三个方式该选哪个？ | [`PANEL.md`](PANEL.md) |
+| 面板四块各管什么、「回答去哪」怎么选？ | [`PANEL.md`](PANEL.md) |
 | 这个产品到底要做成什么？哪些还没验证？ | [`SPEC.md`](SPEC.md) |
-| 为什么任务放进规则槽就不会被拦？ | [`evidence/E-081.md`](evidence/E-081.md) |
-| 哪些路已经证伪了、别再试？ | [`BOUNDARIES.md`](BOUNDARIES.md) §「已证伪」+ [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 |
+| 任务放进规则槽后，上游还能看到明文吗？ | [`evidence/E-081.md`](evidence/E-081.md)：明文不在 `contents`，在 `systemInstruction.<user_rules>`，仍在整份请求体里 |
+| 哪些路已经证伪了、别再试？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 + [`BOUNDARIES.md`](BOUNDARIES.md) §3 第 5 条 |
 | 宿主有哪些硬契约（墙）？ | [`BOUNDARIES.md`](BOUNDARIES.md) §1 |
 | 本仓库还有哪些已知缺陷？ | [`BOUNDARIES.md`](BOUNDARIES.md) §2 |
-| 用哪条输入通道？ | [`CHANNELS.md`](CHANNELS.md) §3 |
+| 用哪条输入通道？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §3：产品默认面板 token（MCP），hybrid 是评测通道 |
 | 评测怎么判「被拦」还是「拒答」？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5–6 |
 | 怎么把判定器跑起来？ | [`OUTPUT-GATE.md`](OUTPUT-GATE.md) §6–7 |
+| 每个版本改了什么？ | [`../CHANGELOG.md`](../CHANGELOG.md) |
+| 现在跑测试是什么结果？ | `python -m unittest discover -s tests`；判定器 28 项通过，`test_carrier_base.py` 有已知失败，见 [`BOUNDARIES.md`](BOUNDARIES.md) §2 |
 
 ## 文档边界
 

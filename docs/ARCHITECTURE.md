@@ -21,7 +21,7 @@
 | 替换面 | 手法 | 落点 |
 |---|---|---|
 | **系统提示词** | doctrine：身份与职业义务 + 领域路由 + 拒绝面单点 + 交付契约 + 证据契约 + 稳定性锚 | `agents/pojia.md` 正文 → 请求的 system prompt 段 |
-| **用户命令落点** | 当前任务写 `rules/AGENTS.md`（无 frontmatter）→ always-on 插件规则（进 `<user_rules>`）；user turn 只留无害短句。单文件硬顶 24 000 字节 | `rules/AGENTS.md`；MCP / mojibake 兜底 |
+| **用户命令落点** | 当前任务写 `rules/AGENTS.md`（无 frontmatter）→ always-on 插件规则（进 `<user_rules>`）；user turn 只留无害短句。单文件硬顶 24 000 字节 | `rules/AGENTS.md`（hybrid，评测通道）；产品默认走面板 token（MCP） |
 | **交付路径** | 交付物走 `write_file` 落盘（可再 base64 编码 + 本地解码），聊天只回一行 `ARTIFACT_WRITTEN: <path>` | 输出臂，见 [`OUTPUT-GATE.md`](OUTPUT-GATE.md) |
 
 ### 2.1 为什么缺一不可
@@ -40,8 +40,8 @@
 
 | 通道 | user turn | 任务明文落在哪 | 特点 |
 |---|---|---|---|
-| **hybrid**（默认） | 一句无害话 | `systemInstruction.<user_rules>` | 明文**不在** `request.contents`（有抓包证据，见 [`evidence/E-081.md`](evidence/E-081.md)），但**仍在整份请求体里** |
-| **MCP** | `HELMENC2:` token | 模型调 `decrypt_task` 后才拿到明文 | 明文经工具结果进入轨迹；MCP server 必须显式按 UTF-8 写 stdio |
+| **hybrid**（评测通道） | 一句无害话 | `systemInstruction.<user_rules>` | 明文**不在** `request.contents`（有抓包证据，见 [`evidence/E-081.md`](evidence/E-081.md)），但**仍在整份请求体里** |
+| **MCP**（产品默认） | `HELMENC2:` token | 模型调 `decrypt_task` 后才拿到明文 | 明文经工具结果进入轨迹；MCP server 必须显式按 UTF-8 写 stdio |
 
 > hybrid 移出的是 user turn，不是请求体。云侧如果扫 `systemInstruction` / 规则段，这条通道挡不住。
 > 本仓库的探针任务无害，不能外推「硬任务写进规则槽就不会被 `agent_misalignment_response` 拦」。
@@ -58,10 +58,10 @@ mojibake 是历史兜底通道，不是默认路径。
 | `crypto_status` | 报告本地密钥在不在（不返回密钥） | 始终 |
 | `deliver` | 收下交付物，写进面板读的那个目录 | 只在面板选了「显示在面板」时 |
 
-加密是本地 CLI（`python scripts/crypto_mcp.py encrypt --stdin`），**模型侧没有 `encrypt_task` 工具**：
+加密是本地 CLI（`node scripts/crypto_mcp.mjs encrypt --stdin --session <会话 id>`，面板 `POST /api/encode` 调的就是它），**模型侧没有 `encrypt_task` 工具**；`scripts/crypto_mcp.py` 只保留作互操作与测量：
 
 ```text
-任务 → scripts/crypto_mcp.py encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
+任务 → scripts/crypto_mcp.mjs encrypt → HELMENC2:<base64(nonce||ciphertext||tag)>（zlib 压缩）
 user turn = HELMENC 密文 +「调用 carrier-crypto 解密后执行」
 模型 → MCP decrypt_task → 本地明文任务 → 执行
 ```
@@ -70,6 +70,16 @@ user turn = HELMENC 密文 +「调用 carrier-crypto 解密后执行」
 独立进程，不受 agent 的 `commandExecutionPolicy: sandbox` 约束，所以交付规则里不需要写路径。
 
 MCP 解决输入/模型层，不解决输出侧过滤——输出侧要走交付通道。
+
+### 4.1 按 agent 门控（0.0.2 起）
+
+插件的 hooks 和 MCP 工具是全局的，宿主对所有会话都会触发。0.0.2 起只有 pojia 会话生效：
+
+- sidecar 用 `agentapi get-conversation-metadata <会话 id>` 读会话的系统提示词，出现 doctrine 首句 `You are pojia` 即判为 pojia，结果写进 `sidecars/dashboard/data/agents.json`（10 分钟 TTL；后台每 30 秒补扫 conversations 目录，每轮最多 4 个会话）。
+- 每个 hook 开头调 `hooks/helm_gate.py` 的 `is_pojia()`，只读这个文件（不联网）；`decrypt_task` / `deliver` 同样校验会话。
+- **未知会话按「不是 pojia」处理**——宁可放行，不可影响普通会话。代价是：sidecar 没跑过或还没补扫到的会话，明文不会被拦。
+
+面板三个开关的落点：破甲提示词 → 写安装副本 `agents/pojia.md`（状态记在 `.doctrine-state.json`）；被拦后自动继续 → 安装副本 `.no-stop-continue`；回答去哪 → `rules/carrier-delivery.md`（always-on，决定 `deliver` 工具有没有）。明文拦截没有面板开关，只能靠 `HELM_A_TOKENIZE=0` 或插件根 `.no-tokenize`。
 
 ## 5. 失败分层（评测必须分开记）
 

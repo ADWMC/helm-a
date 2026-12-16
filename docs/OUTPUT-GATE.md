@@ -128,6 +128,8 @@ MCP stdio 协议规定 UTF-8，但脚本用 `sys.stdout.write` 写明文，Windo
 `sys.stdout.buffer.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))` 直接写字节。
 同一修复套用到 `scripts/hello.py`。顺带修掉 `tools/call` 双发（同一 id 回两条响应）。
 
+> 现状：MCP server 已换成 Node 版 `scripts/crypto_mcp.mjs`（零第三方依赖）；Python 版保留作互操作与测量，GBK 修复仍在其中。
+
 ### 5.2 安装副本陈旧
 
 宿主加载 `~/.gemini/config/plugins/helm-a/`，不是 git 工作区。安装副本的 `hooks/stop.py`
