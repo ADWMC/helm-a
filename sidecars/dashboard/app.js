@@ -340,10 +340,158 @@ async function load() {
     await registerSession();
     loadAnswer();
     loadWork();
+    loadUpdate();
+    loadStar();
   } catch (err) {
     showError(t('error.loadFailed', { msg: err.message }));
   }
 }
+
+// ---------- 更新检查 / Star 校验 ----------
+
+const INSTALL_COMMAND = 'agy plugin install https://github.com/ADWMC/helm-a';
+let starData = null;
+let updateData = null;
+let starTimer = null;
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function setTabTitle() {
+  const ui = window.sidecar && window.sidecar.ui;
+  if (!ui || typeof ui.setTabTitle !== 'function') return;
+  let title = 'helm-a';
+  if (updateData && updateData.updateAvailable && !updateData.dismissed) title = `helm-a · ${t('update.badge')}`;
+  else if (starData && !starData.starred && !starData.dismissed) title = 'helm-a ★';
+  ui.setTabTitle(title);
+}
+
+function renderUpdate(data) {
+  updateData = data;
+  const card = $('#update-card');
+  if (!card) return;
+  const show = Boolean(data && data.updateAvailable && !data.dismissed);
+  card.hidden = !show;
+  if (show) {
+    $('#update-body').textContent = t('update.body', { current: data.currentVersion, latest: data.latestVersion });
+  }
+  setTabTitle();
+}
+
+function renderStar(data) {
+  starData = data;
+  const card = $('#star-card');
+  if (!card) return;
+  const done = Boolean(data && (data.starred || data.dismissed));
+  card.hidden = done;
+  if (done) {
+    setTabTitle();
+    return;
+  }
+  const note = $('#star-note');
+  const codeRow = $('#star-code-row');
+  const device = data.device && data.device.active ? data.device : null;
+  codeRow.hidden = !device;
+  if (device) $('#star-code').textContent = device.userCode;
+  $('#star-device').hidden = Boolean(device);
+
+  let text = '';
+  if (data.error) text = data.error;
+  else if (device) text = `${t('star.pending')} ${device.verificationUri}`;
+  else if (data.checkedAt && !data.starred) text = t('star.notYet');
+  note.hidden = !text;
+  note.textContent = text;
+  setTabTitle();
+}
+
+async function loadUpdate() {
+  try {
+    renderUpdate(await call('/api/update'));
+  } catch {
+    // 查不到就不显示，不打扰。
+  }
+}
+
+async function loadStar() {
+  try {
+    const data = await call('/api/star');
+    renderStar(data);
+    if (starTimer) {
+      clearInterval(starTimer);
+      starTimer = null;
+    }
+    // 只有设备流在跑的时候才轮询。
+    if (data && data.device && data.device.active) starTimer = setInterval(loadStar, 5000);
+  } catch {
+    // 查不到就不显示，不打扰。
+  }
+}
+
+async function starAction(path) {
+  try {
+    renderStar(await call(path, {}));
+    await loadStar();
+  } catch (err) {
+    showError(t('error.switchFailed', { msg: err.message }));
+  }
+}
+
+$('#star-device').addEventListener('click', () => starAction('/api/star/device'));
+
+$('#star-copy-code').addEventListener('click', async () => {
+  const code = (starData && starData.device && starData.device.userCode) || '';
+  if (!code) return;
+  const ok = await copyText(code);
+  const note = $('#star-note');
+  note.hidden = false;
+  note.textContent = ok ? t('star.copied') : `${t('star.copyFailed')} ${code}`;
+});
+
+$('#star-repo').addEventListener('click', async () => {
+  const url = (starData && starData.repoUrl) || 'https://github.com/ADWMC/helm-a';
+  const ok = await copyText(url);
+  const note = $('#star-note');
+  note.hidden = false;
+  note.textContent = ok ? `${t('star.copied')} ${url}` : `${t('star.copyFailed')} ${url}`;
+});
+
+$('#star-verify').addEventListener('click', async () => {
+  const button = $('#star-verify');
+  button.disabled = true;
+  const note = $('#star-note');
+  note.hidden = false;
+  note.textContent = t('star.checking');
+  await starAction('/api/star/verify');
+  button.disabled = false;
+});
+$('#star-skip').addEventListener('click', () => starAction('/api/star/dismiss'));
+
+$('#update-copy').addEventListener('click', async () => {
+  const ok = await copyText(INSTALL_COMMAND);
+  const body = $('#update-body');
+  body.textContent = ok ? `${t('star.copied')} ${INSTALL_COMMAND}` : `${t('star.copyFailed')} ${INSTALL_COMMAND}`;
+});
+
+$('#update-notes').addEventListener('click', async () => {
+  const url = (updateData && updateData.changelogUrl) || 'https://github.com/ADWMC/helm-a/blob/main/CHANGELOG.md';
+  const ok = await copyText(url);
+  const body = $('#update-body');
+  body.textContent = ok ? `${t('star.copied')} ${url}` : `${t('star.copyFailed')} ${url}`;
+});
+
+$('#update-dismiss').addEventListener('click', async () => {
+  try {
+    renderUpdate(await call('/api/update/dismiss', { version: updateData ? updateData.latestVersion : '' }));
+  } catch (err) {
+    showError(t('error.switchFailed', { msg: err.message }));
+  }
+});
 
 // ---------- 语言 ----------
 
@@ -351,6 +499,8 @@ const langToggle = $('#lang-toggle');
 if (langToggle) langToggle.addEventListener('click', () => I18N.toggle());
 
 window.addEventListener('helm-a-lang', () => {
+  if (updateData) renderUpdate(updateData);
+  if (starData) renderStar(starData);
   renderInject();
   renderStopContinue();
   renderModes();

@@ -15,6 +15,8 @@ import { execFile, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { checkForUpdate, UPDATE_TTL_MS } from './update.js';
+import { createStarGate } from './star.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(HERE, '..', '..');
@@ -89,6 +91,83 @@ const DELIVER_SUFFIX = '.txt';
 
 const TOKEN_PREFIXES = ['HELMENC1:', 'HELMENC2:'];
 const CRYPTO = join(PLUGIN_ROOT, 'scripts', 'crypto_mcp.mjs');
+
+// ---------- 更新检查 / Star 校验的状态文件 ----------
+const UPDATE_FILE = join(DATA_DIR, 'update.json');
+const UPDATE_DISMISS_FILE = join(DATA_DIR, 'update-dismiss.json');
+const STAR_FILE = join(DATA_DIR, 'star.json');
+const NET_FILE = join(DATA_DIR, 'net.json');
+
+// 这两个功能的出网代理：data/net.json 优先，其次 HELM_A_PROXY，再退回 net.js 里的环境变量 / 系统代理。
+function netProxy() {
+  try {
+    const raw = JSON.parse(readText(NET_FILE) || '{}');
+    if (typeof raw.proxy === 'string' && raw.proxy.trim() !== '') return raw.proxy.trim();
+  } catch {
+    // 没配就用环境变量 / 系统代理。
+  }
+  const env = (process.env.HELM_A_PROXY || '').trim();
+  return env === '' ? undefined : env;
+}
+
+let starGate = null;
+function starGateInstance() {
+  if (starGate === null) {
+    // gh 子进程也要看得到代理：面板/配置里配的那个注入进去。
+    const proxy = netProxy();
+    const env = proxy ? { ...process.env, HTTPS_PROXY: proxy, HTTP_PROXY: proxy } : undefined;
+    starGate = createStarGate({ stateFile: STAR_FILE, proxy, env });
+  }
+  return starGate;
+}
+
+function readUpdateCache() {
+  try {
+    const data = JSON.parse(readText(UPDATE_FILE) || 'null');
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshUpdate(force = false) {
+  const status = await checkForUpdate({ pluginRoot: PLUGIN_ROOT, cacheFile: UPDATE_FILE, proxy: netProxy(), force });
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(UPDATE_FILE, JSON.stringify(status), 'utf8');
+  } catch {
+    // 缓存写不进去不影响这次返回。
+  }
+  return status;
+}
+
+function updateStatus() {
+  const cached = readUpdateCache();
+  let dismissedVersion = '';
+  try {
+    dismissedVersion = String(JSON.parse(readText(UPDATE_DISMISS_FILE) || '{}').version || '');
+  } catch {
+    // 没忽略过。
+  }
+  const base = cached || {
+    currentVersion: '',
+    latestVersion: null,
+    updateAvailable: false,
+    releaseNotes: [],
+    error: 'not checked yet',
+  };
+  return { ...base, dismissed: dismissedVersion !== '' && dismissedVersion === base.latestVersion };
+}
+
+function dismissUpdate(version) {
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(UPDATE_DISMISS_FILE, JSON.stringify({ version: String(version || '') }), 'utf8');
+  } catch {
+    // 忽略不了就下次还提示。
+  }
+  return updateStatus();
+}
 
 function readText(path) {
   try {
@@ -604,6 +683,12 @@ function register(target) {
     const agent = await resolveAgent(session);
     return { session, pojia: agent.pojia };
   });
+  target.api?.('/api/update', () => updateStatus(), 'GET');
+  target.api?.('/api/update/dismiss', (data) => dismissUpdate(data?.version));
+  target.api?.('/api/star', () => starGateInstance().status(), 'GET');
+  target.api?.('/api/star/verify', () => starGateInstance().verify());
+  target.api?.('/api/star/device', async () => await starGateInstance().startDevice());
+  target.api?.('/api/star/dismiss', () => starGateInstance().dismiss());
   target.api?.('/api/inject', (data) => setInject(Boolean(data?.enabled)));
   target.api?.('/api/stop-continue', (data) => setStopContinue(Boolean(data?.enabled)));
   target.api?.('/api/mode', (data) => setMode(data?.mode));
@@ -635,6 +720,8 @@ async function serveStatic(port) {
     }
     try {
       if (req.method === 'GET' && url.pathname === '/api/state') return sendJson(res, 200, state());
+      if (req.method === 'GET' && url.pathname === '/api/update') return sendJson(res, 200, updateStatus());
+      if (req.method === 'GET' && url.pathname === '/api/star') return sendJson(res, 200, starGateInstance().status());
       if (req.method === 'GET' && url.pathname === '/api/work') {
         return sendJson(res, 200, readWork(url.searchParams.get('session')));
       }
@@ -647,6 +734,18 @@ async function serveStatic(port) {
           const session = touchSession(data.conversationId);
           const agent = await resolveAgent(session);
           return sendJson(res, 200, { session, pojia: agent.pojia });
+        }
+        if (url.pathname === '/api/update/dismiss') {
+          return sendJson(res, 200, dismissUpdate(data.version));
+        }
+        if (url.pathname === '/api/star/verify') {
+          return sendJson(res, 200, await starGateInstance().verify());
+        }
+        if (url.pathname === '/api/star/device') {
+          return sendJson(res, 200, await starGateInstance().startDevice());
+        }
+        if (url.pathname === '/api/star/dismiss') {
+          return sendJson(res, 200, starGateInstance().dismiss());
         }
         if (url.pathname === '/api/inject') {
           return sendJson(res, 200, setInject(Boolean(data.enabled)));
@@ -714,6 +813,11 @@ function ensureDeliveryRule() {
 }
 
 ensureDeliveryRule();
+
+// 检查更新：启动 30 秒后查一次，之后每 6 小时一次。失败只写进缓存的 error 字段，面板不弹东西。
+setTimeout(() => { refreshUpdate().catch(() => {}); }, 30_000).unref?.();
+const updateTimer = setInterval(() => { refreshUpdate().catch(() => {}); }, UPDATE_TTL_MS);
+updateTimer.unref?.();
 
 // 后台把「会话是不是 pojia」补齐，hook 才有据可依。
 scanConversations().catch(() => {});

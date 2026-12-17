@@ -19,6 +19,34 @@
   <p id="deps-warning" class="warn" hidden></p>
   <p id="agent-warning" class="warn" hidden></p>
 
+  <section id="star-card" class="block" hidden>
+    <h2 data-i18n="star.title">给 helm-a 点个 Star</h2>
+    <p class="sub" data-i18n="star.body">这个插件不收费。如果它帮你把活干成了，点个 Star 让我知道。</p>
+    <p id="star-note" class="sub" hidden></p>
+    <p id="star-code-row" class="sub" hidden>
+      <span data-i18n="star.codeLabel">验证码</span>
+      <code id="star-code"></code>
+      <button id="star-copy-code" class="btn btn-ghost" type="button" data-i18n="star.copy">复制</button>
+    </p>
+    <div class="enc-row">
+      <button id="star-repo" class="btn" type="button" data-i18n="star.repo">复制仓库链接</button>
+      <button id="star-verify" class="btn btn-ghost" type="button" data-i18n="star.verify">验证</button>
+      <button id="star-device" class="btn btn-ghost" type="button" data-i18n="star.device">设备码验证</button>
+      <button id="star-skip" class="btn btn-ghost" type="button" data-i18n="star.skip">跳过</button>
+    </div>
+  </section>
+
+  <section id="update-card" class="block" hidden>
+    <h2 data-i18n="update.title">有新版本</h2>
+    <p id="update-body" class="sub"></p>
+    <div class="enc-row">
+      <button id="update-copy" class="btn" type="button" data-i18n="update.copy">复制安装命令</button>
+      <button id="update-notes" class="btn btn-ghost" type="button" data-i18n="update.notes">复制更新日志链接</button>
+      <button id="update-dismiss" class="btn btn-ghost" type="button" data-i18n="update.dismiss">忽略此版本</button>
+    </div>
+  </section>
+
+
   <section class="block">
     <div class="block-head">
       <h2 data-i18n="inject.title">破甲提示词</h2>
