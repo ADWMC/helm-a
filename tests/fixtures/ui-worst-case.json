@@ -1,0 +1,54 @@
+{
+  "note": "Dev-only break-ui worst-case fixture. Apply grapheme-safe preview slice (80 graphemes) like scripts/lib/store.mjs slicePreview(). Not shipped to plugin runtime.",
+  "state": {
+    "inject": false,
+    "doctrineSynced": false,
+    "hasDoctrineSource": true,
+    "guardEnabled": true,
+    "submitMode": "send",
+    "warnings": [
+      {
+        "text": "Benachrichtigungseinstellungen Überprüfung fehlgeschlagen"
+      },
+      {
+        "text": "ENOENT: no such file or directory, open 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\helm-a-build-9f8e7d6c5b4a3c2d1e0f\\node_modules\\sidecar_sdk\\register_loader.js'"
+      },
+      {
+        "text": "同步地址 https://example.com/workspaces/acme/projects/q3-launch/docs/9f8e7d6c5b4a?tab=comments&filter=unresolved 不可达"
+      }
+    ],
+    "dataDir": "C:\\Users\\Administrator\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\e869f314-c78b-4fcc-81c0-0b9098e93719\\helm-a-data",
+    "draftPath": "C:\\Users\\Administrator\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\e869f314-c78b-4fcc-81c0-0b9098e93719\\helm-a-data\\draft-2026-12-26-production-final-v12-approved-by-legal.md",
+    "taskCount": 200,
+    "hasSidecar": true
+  },
+  "session": {
+    "ok": true,
+    "pojia": false
+  },
+  "sampleTasks": [
+    {
+      "preview": "<script>alert(1)</script> **bold** &amp; https://example.com/workspaces/acme/projects/q3-launch/docs/9f8e7d6c5b4a",
+      "size": 184320,
+      "ageMs": -1036800000
+    },
+    {
+      "previewRaw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx👩‍💻 后续内容",
+      "size": 2097152,
+      "ageMs": 3600000
+    },
+    {
+      "missingFields": [
+        "token",
+        "size",
+        "mtimeMs",
+        "preview"
+      ]
+    },
+    {
+      "id": "",
+      "token": "",
+      "preview": "无有效 ID 的残缺记录"
+    }
+  ]
+}

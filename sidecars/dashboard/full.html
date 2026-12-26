@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>helm-a</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/preload.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8L14 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M8.5 12h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 9.5 3 2.5-3 2.5M12.5 14.5H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 13h9.4l.8-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v5.5A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5V13l2-8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4L12 4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
+  <main class="panel panel-wide">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-text">
+          <div class="brand-row">
+            <h1>helm-a</h1>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <nav class="seg" aria-label="View">
+          <a class="seg-item" href="/" data-i18n="nav.compact">精简</a>
+          <a class="seg-item active" href="/full" data-i18n="nav.full">管理</a>
+        </nav>
+        <button id="lang-btn" class="lang-btn" type="button" data-i18n="lang.toggle">EN</button>
+      </div>
+    </header>
+
+    <div id="banners" class="banners" hidden></div>
+
+    <div class="wide-grid">
+      <section class="content-section">
+        <div class="section-head">
+          <div class="section-title">
+            <svg aria-hidden="true"><use href="#i-doc"/></svg>
+            <h2 data-i18n="draft.title">草稿文件（/go）</h2>
+          </div>
+          <button id="copy-go-btn" class="btn-chip" type="button" title="/go">/go</button>
+        </div>
+        <label class="sr-only" for="draft-editor" data-i18n="draft.title">草稿</label>
+        <textarea
+          id="draft-editor"
+          class="editor editor-draft"
+          data-i18n-placeholder="draft.placeholder"
+          placeholder="写在这里后保存，在任意会话里发 /go 即可执行。"
+          spellcheck="false"
+        ></textarea>
+        <div class="row-between">
+          <div class="row">
+            <button id="draft-save-btn" class="btn" type="button" data-i18n="draft.save">保存草稿</button>
+            <button id="draft-clear-btn" class="btn-ghost" type="button" data-i18n="draft.clear">清空</button>
+          </div>
+          <span class="kbd-group" aria-hidden="true"><kbd>Ctrl</kbd><kbd>S</kbd></span>
+        </div>
+        <p id="draft-status" class="status-line" hidden></p>
+        <div class="chip-row">
+          <div class="chip-code"><code id="draft-path" class="mono" title=""></code></div>
+          <button id="copy-draft-path" class="icon-btn" type="button" data-i18n-aria="draft.copyPath" aria-label="复制路径">
+            <svg aria-hidden="true"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="content-section">
+        <div class="section-head">
+          <div class="section-title">
+            <svg aria-hidden="true"><use href="#i-clock"/></svg>
+            <h2 data-i18n="tasks.title">最近任务</h2>
+            <span id="task-count-badge" class="muted-count">0</span>
+          </div>
+          <button id="tasks-refresh-btn" class="icon-btn" type="button" data-i18n-aria="tasks.refresh" aria-label="刷新">
+            <svg aria-hidden="true"><use href="#i-refresh"/></svg>
+          </button>
+        </div>
+        <div class="search-box">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="tasks-filter" class="search-input" type="search" data-i18n-placeholder="tasks.filterPlaceholder" placeholder="筛选短 ID 或内容…" autocomplete="off">
+        </div>
+        <div id="tasks-list" class="task-list"></div>
+        <div id="tasks-more" class="tasks-more" hidden></div>
+        <p id="tasks-status" class="status-line" hidden></p>
+      </section>
+    </div>
+
+    <details class="settings">
+      <summary data-i18n="settings.title">全局设置</summary>
+      <div class="settings-body">
+        <div class="setting-row">
+          <div class="setting-text">
+            <span class="setting-title" data-i18n="inject.title">破甲提示词</span>
+            <span class="setting-desc" data-i18n="inject.sub">关闭时保留 tools: 白名单，新建对话后生效。</span>
+          </div>
+          <label class="switch">
+            <input data-i18n-aria="inject.title" aria-label="破甲提示词" id="inject-toggle" type="checkbox">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <span class="setting-title" data-i18n="guard.title">明文拦截</span>
+            <span class="setting-desc" data-i18n="guard.sub">只放行 TASK:&lt;id&gt;、/go 与空输入，避免误把长明文直接发到聊天框。</span>
+          </div>
+          <label class="switch">
+            <input data-i18n-aria="guard.title" aria-label="明文拦截" id="guard-toggle" type="checkbox">
+            <span class="switch-track"></span>
+          </label>
+        </div>
+        <div class="setting-text" style="gap:7px">
+          <span class="setting-title" data-i18n="submit.title">提交方式</span>
+          <div class="seg" role="group" style="align-self:flex-start" data-i18n-aria="submit.title" aria-label="提交方式">
+            <button type="button" class="seg-item" data-submit-mode="send" data-i18n="submit.fullSend">直接发送</button>
+            <button type="button" class="seg-item" data-submit-mode="pill" data-i18n="submit.fullPill">引用</button>
+            <button type="button" class="seg-item" data-submit-mode="copy" data-i18n="submit.fullCopy">只复制短 ID</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="settings">
+      <summary data-i18n="diag.title">命令与诊断</summary>
+      <div class="settings-body">
+        <dl class="diagnostics">
+          <dt data-i18n="stat.sync">提示词文件同步</dt>
+          <dd id="stat-sync"><span id="stat-sync-text" data-i18n="status.checking">检测中</span></dd>
+          <dt data-i18n="stat.mode">运行方式</dt>
+          <dd id="stat-mode" data-i18n="status.checking">检测中</dd>
+        </dl>
+        <div class="chip-list">
+          <div class="chip-block">
+            <span class="chip-label" data-i18n="diag.allowRule">MCP 放行规则</span>
+            <div class="chip-row">
+              <div class="chip-code"><code class="mono">mcp(helm-a_helm-task/*)</code></div>
+              <button id="copy-allow-btn" class="icon-btn" type="button" data-i18n-aria="diag.copy" aria-label="复制"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="chip-block">
+            <span class="chip-label" data-i18n="diag.clipToken">剪贴板转短 ID</span>
+            <div class="chip-row">
+              <div class="chip-code"><span class="prompt-sign">$</span><code class="mono">node scripts/quick_clip.mjs</code></div>
+              <button id="copy-clip-btn" class="icon-btn" type="button" data-i18n-aria="diag.copy" aria-label="复制"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="chip-block">
+            <span class="chip-label" data-i18n="diag.clipImage">剪贴板转图片</span>
+            <div class="chip-row">
+              <div class="chip-code"><span class="prompt-sign">$</span><code class="mono">node scripts/quick_clip.mjs --image</code></div>
+              <button id="copy-clip-img-btn" class="icon-btn" type="button" data-i18n-aria="diag.copy" aria-label="复制"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="chip-block">
+            <span class="chip-label" data-i18n="diag.dataDir">共享数据目录</span>
+            <div class="chip-row">
+              <div class="chip-code"><code id="data-dir" class="mono" title=""></code></div>
+            </div>
+          </div>
+        </div>
+        <p id="health-line" class="status-line"></p>
+      </div>
+    </details>
+  </main>
+
+  <script src="/i18n.js"></script>
+  <script src="/full.js"></script>
+</body>
+</html>

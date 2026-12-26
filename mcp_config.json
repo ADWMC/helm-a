@@ -1,12 +1,12 @@
 {
   "mcpServers": {
-    "carrier-tools": {
-      "command": "python",
-      "args": ["${PLUGIN_ROOT}/scripts/hello.py"]
-    },
-    "carrier-crypto": {
+    "helm-task": {
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/scripts/crypto_mcp.mjs"]
+      "args": ["${PLUGIN_ROOT}/scripts/task_mcp.mjs"],
+      "tools": {
+        "get_task": { "eager": true },
+        "read_draft": { "eager": true }
+      }
     }
   }
 }

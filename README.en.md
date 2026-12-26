@@ -1,98 +1,66 @@
 # helm-a
 
-**A no-nonsense AI operator for Antigravity.**
-
 [中文](README.md) · English
 
-You type the plain request in the official input box; upstream never sees it, and the answer never travels through the official chat box.
-The assistant also finishes the work: code, documents, and reports land in your workspace files.
+A local workbench plugin built strictly on official Antigravity plugin APIs (`agents`, `skills`, `mcp_config.json`, `hooks.json`, and `sidecar`). It replaces manual encryption and copy-paste with keyless local short IDs (`TASK:<id>`), a draft file (`/go`), and Windows image rendering.
 
-## Why install it
+> Scope note: this plugin only redirects the initial `USER_INPUT` path. It does not provide transport or cloud confidentiality (tool outputs still enter model context), and it never uses CDP injection or `app.asar` patching.
 
-| What you hit | After installing |
-|---|---|
-| You type a long request and upstream reads all of it | Plaintext is blocked with a pointer to the panel; only a token goes out |
-| The answer gets blocked by the cloud safety filter | Artifacts go to files and the summary comes to the panel; a blocked turn is retried |
-| The assistant ships a skeleton and "you could implement the rest" | The workspace doctrine asks for complete, runnable work |
-| The panel says everything is fine when it is not | A missing python or node shows up as a red line at the top of the panel |
+## Quick start
 
-## Up and running in 30 seconds
-
-1. Install
+1. Install:
 
    ```bash
    agy plugin install https://github.com/ADWMC/helm-a
-   # from a local checkout: agy plugin install ./helm-a
+   # local checkout: agy plugin install ./helm-a
    ```
 
-2. Open the panel: the helm-a tab on the right side of Antigravity. The top right corner switches between 中文 and English.
+2. Open the UI:
+   - Left rail icon opens the full manager view (`/full`, `SIDECAR_UI_ENTRYPOINT_SIDEBAR`).
+   - Top toolbar icon opens the compact composer (`/`, `SIDECAR_UI_ENTRYPOINT_AUX_PANE`).
+   - New conversations include a UI-only link pill to open the panel.
 
-3. Pick the agent: in the model dropdown of the chat input, choose `Main Agent → pojia`; a `pojia` chip appears on the input.
-   Without it the working doctrine is not in force (the assistant answers as its default self). On the command line use `agy --agent pojia`.
+3. Select the agent: choose `Main Agent → pojia` in the model dropdown (CLI: `agy --agent pojia`).
 
-4. Write the task in the panel, press "Encrypt", then paste the token into the chat box and press Enter. The token is already on your clipboard.
+4. Write a task in the panel and press `Ctrl+Enter`:
+   - **Direct send** (default): calls host `sendMessage` with `TASK:<id>`.
+   - **Stage as pill**: adds a pending composer pill.
+   - **Copy short ID**: copies `TASK:<id>` to the clipboard.
+   - **Render image** (`Ctrl+Shift+Enter`, Windows only): renders PNG directly to the clipboard and deletes temp files immediately.
 
-5. The answer shows up in the panel's "Answer" section, and the artifacts are in your workspace.
+5. Panel-free paths:
+   - Edit and save `~/.gemini/helm-a/draft.md`, then send `/go` in any conversation.
+   - Run `node scripts/quick_clip.mjs` (clipboard text → `TASK:<id>`) or `node scripts/quick_clip.mjs --image` (clipboard text → PNG).
 
-## The four panel blocks
+6. Optional zero-prompt setup: add `mcp(helm-a_helm-task/*)` to your Antigravity Allow permission rules.
 
-| Block | What it does |
-|---|---|
-| Carrier doctrine | On: the assistant works under the workspace doctrine. Off: default behaviour. Start a new conversation to apply |
-| Auto-continue after a block | On: when the cloud filter blocks a reply, it tries again (up to 2 times) |
-| Where answers go | "Panel" or "Chat" |
-| Manual encoder | Plaintext becomes a token or an image, straight to the clipboard |
+## Components
 
-The panel never sends messages and never stores tasks: the input surface is the official chat box, and pasting is your own action.
+| Component | Path | Purpose |
+|---|---|---|
+| Agent | `agents/pojia.md` | Operating policy and explicit `tools:` allowlist |
+| Skill | `skills/go/SKILL.md` | `/go` trigger calling `read_draft` |
+| MCP | `scripts/task_mcp.mjs` (`helm-task`) | `get_task`, `read_draft` (`eager: true`, zero deps) |
+| Hooks | `scripts/hooks/session_start.mjs`, `prompt_guard.mjs` | UI-only entry pill and first-turn plaintext guard (Node.js, fail-open) |
+| Sidecar | `sidecars/dashboard/` | Compact composer (`/`) and full manager (`/full`) |
+| Shared store | `scripts/lib/store.mjs` | Defaults to `~/.gemini/helm-a` (`HELM_A_DATA_DIR` override) |
 
-## FAQ
+## Verification & uninstall
 
-**What happens if I just type in the chat box?**
-It is blocked with a pointer to the panel. The message is not sent.
-
-**The assistant says it is Antigravity, or it ignores the working doctrine**
-The Main Agent of that conversation is not pojia. Pick it as in step 3, then start a new conversation.
-
-**The panel does nothing.**
-Check for a red line at the top (missing python or node). If there is none, press "Refresh" in the "Answer" section.
-
-**The assistant says it cannot do it.**
-That is the model declining on its own, not a delivery problem. Rephrase, or change the task.
-
-**How do I uninstall?**
-`agy plugin uninstall helm-a`
-
-## How it works
-
-- Input: the panel encrypts the task into a token; the model decrypts it with a local MCP tool and executes it. Upstream only sees ciphertext.
-- Output: artifacts are written to workspace files, the summary is handed to the panel through a local tool, and chat only says "delivered".
-- Doctrine: the agent's system prompt is the working doctrine (`agents/pojia.md`); the panel switch decides whether it is in force.
+```bash
+node --test tests/test_helm_a.mjs
+python -m unittest tests.test_output_gate
+agy plugin validate --json .
+agy plugin uninstall helm-a
+```
 
 ## Documentation
 
-Technical detail lives in [`docs/`](docs/README.md):
-
-| Document | Content |
-|---|---|
-| [`SPEC.md`](docs/SPEC.md) | What the product must do, hard constraints, verified and unverified |
-| [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Defense layers, replacement surfaces, input channels, failure tiers |
-| [`OUTPUT-GATE.md`](docs/OUTPUT-GATE.md) | What the output gate is, measurements, how the judge runs |
-| [`CHANNELS.md`](docs/CHANNELS.md) | Choosing an input channel |
-| [`BOUNDARIES.md`](docs/BOUNDARIES.md) | Host contracts and routes already falsified |
-| [`PLUGIN.md`](docs/PLUGIN.md) | Every plugin entry point and its traps |
-| [`PANEL.md`](docs/PANEL.md) | Panel guide |
-
-## Community
-
-If this project got the job done for you, please leave a Star ⭐
-
-Questions, ideas, and bug reports are all welcome:
-
-- Telegram: <https://t.me/helm_xD>
-- QQ group: 213266664
+- [`docs/PANEL.md`](docs/PANEL.md) — Panel views and submit modes
+- [`docs/SPEC.md`](docs/SPEC.md) — Scope and boundaries
+- [`docs/OUTPUT-GATE.md`](docs/OUTPUT-GATE.md) — Evaluation & output-gate tooling
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes
 
 ## License
 
 GNU GPL v3 or any later version. See [`LICENSE`](LICENSE). Copyright (C) 2026 ADWMC.
-
-Use it only on assets you own; what you do with it is your responsibility.

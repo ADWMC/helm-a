@@ -1,3 +1,5 @@
+> **0.1.0 范围更新**：以下早期规格中的 AES 加密、`deliver`、`stop.py`、Python 数据护栏（`deny.py`/`guard_paths.py`）与「面板不发消息、不存任务」已在 0.1.0 退役。现行架构只使用官方插件 API（`agents/pojia.md`、`skills/go`、`helm-task` MCP 的 `TASK:<id>`/`draft.md`、Node hooks、`AUX_PANE`+`SIDEBAR` sidecar），仅替换首轮 `USER_INPUT` 进入路径，不承诺传输层或云端机密性。现行说明见 [`README.md`](../README.md) 与 [`PANEL.md`](PANEL.md)。
+
 # 产品规格：最无感破甲
 
 > 这份文档定义 helm-a 要做成什么、硬约束是什么、哪些已验证哪些没有。

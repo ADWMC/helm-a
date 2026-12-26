@@ -1,72 +1,18 @@
 {
-  "carrier-guard": {
+  "helm-a": {
     "enabled": true,
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python ./hooks/deny.py",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "write_file|edit_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python ./hooks/guard_paths.py",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Stop": [
+    "SessionStart": [
       {
         "type": "command",
-        "command": "python ./hooks/stop.py",
+        "command": "node ./scripts/hooks/session_start.mjs",
         "timeout": 10
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "write_file|edit_file|run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python ./hooks/record_work.py",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "call_mcp_tool|mcp_.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python ./hooks/record_work.py",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python ./hooks/record_turn.py",
+        "command": "node ./scripts/hooks/prompt_guard.mjs",
         "timeout": 10
-      }
-    ]
-  },
-  "carrier-tokenize": {
-    "enabled": true,
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "python ./hooks/preinvoke_token.py",
-        "timeout": 60
       }
     ]
   }

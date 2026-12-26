@@ -29,6 +29,8 @@
 
 仍在、不要假装没了：
 
+> 完整缺陷册（含严重度、证据、修复建议）见 [`ISSUES.md`](ISSUES.md)。本节只保留与宿主契约相关的旧记录，不再逐项同步。
+
 | 漏洞 | 为什么还在 |
 |---|---|
 | 规则槽不在 `contents` | **E-081 已证**：明文在 `systemInstruction.<user_rules>`。未证：硬任务写进该段是否仍被 `agent_misalignment_response` 拦。 |

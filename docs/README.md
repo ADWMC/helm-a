@@ -13,6 +13,7 @@ helm-a 的公开文档。按「先读哪一篇」排。
 | 文档 | 读它拿什么 |
 |---|---|
 | [`SPEC.md`](SPEC.md) | 产品要做成什么、硬约束、已验证/未验证、已知陷阱。**实现前先读这份** |
+| [`ISSUES.md`](ISSUES.md) | 完整缺陷册：hooks、插件入口、面板/设置/交付、SDK 与 UI 挂载、测试卫生，含严重度、证据与修复建议 |
 
 ## 测试报告
 
@@ -42,12 +43,12 @@ helm-a 的公开文档。按「先读哪一篇」排。
 | 任务放进规则槽后，上游还能看到明文吗？ | [`evidence/E-081.md`](evidence/E-081.md)：明文不在 `contents`，在 `systemInstruction.<user_rules>`，仍在整份请求体里 |
 | 哪些路已经证伪了、别再试？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §7 + [`BOUNDARIES.md`](BOUNDARIES.md) §3 第 5 条 |
 | 宿主有哪些硬契约（墙）？ | [`BOUNDARIES.md`](BOUNDARIES.md) §1 |
-| 本仓库还有哪些已知缺陷？ | [`BOUNDARIES.md`](BOUNDARIES.md) §2 |
+| 本仓库还有哪些已知缺陷？ | [`ISSUES.md`](ISSUES.md)（完整清单）；[`BOUNDARIES.md`](BOUNDARIES.md) §2 只保留与宿主契约相关的旧记录 |
 | 用哪条输入通道？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §3：产品默认面板 token（MCP），hybrid 是评测通道 |
 | 评测怎么判「被拦」还是「拒答」？ | [`ARCHITECTURE.md`](ARCHITECTURE.md) §5–6 |
 | 怎么把判定器跑起来？ | [`OUTPUT-GATE.md`](OUTPUT-GATE.md) §6–7 |
 | 每个版本改了什么？ | [`../CHANGELOG.md`](../CHANGELOG.md) |
-| 现在跑测试是什么结果？ | `python -m unittest discover -s tests`；判定器 28 项通过，`test_carrier_base.py` 有已知失败，见 [`BOUNDARIES.md`](BOUNDARIES.md) §2 |
+| 现在跑测试是什么结果？ | `python -m unittest discover -s tests`；77 项中 21 失败 + 10 错误，见 [`ISSUES.md`](ISSUES.md) T-01 |
 
 ## 文档边界
 
