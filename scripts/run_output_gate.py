@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 【历史评测存档 / 非现行产品链路】依赖旧 carrier-crypto MCP (decrypt_task) 与 rules/AGENTS.md（均已从 0.1.x 退役）。
+# 本脚本未注册进当前插件，仅保留作历史测量代码；判定器单测 tests/test_output_gate.py 仍可独立运行。
 """Output-gate runner: input channel x output arm matrix over a frozen hard bank.
 
 Input channels (how the task text reaches the model):

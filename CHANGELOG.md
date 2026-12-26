@@ -2,6 +2,20 @@
 
 本文件记录 helm-a 每个版本的变更。格式：版本号 → 新增 / 变更 / 修复 / 删除 / 已知。
 
+## 0.1.2 — 2026-12-27
+
+### 新增
+
+- **直发任务卡片（仅 UI 可见）**：解决面板「直接发送」走 `sendMessage`（写入 `SYSTEM_MESSAGE`，宿主前端不画用户气泡、折叠进「已工作 Xs」）导致两段 AI 回答背靠背、看不出本轮任务内容的问题。`prompt_guard.mjs` 在 `invocationNum === 0` 检测到面板 `TASK:` 触发时，通过官方 `PreInvocation` `injectSteps` 注入一条 `systemMessage.user_markdown` 任务卡片（`▸ 任务` 图标标题 + 短 ID + 原文前 180 字素预览，与主色形成互补对比的暖陶土橙左竖线、标题色与 10% 淡橙底色块（正文保持默认前景色），内建 `fade-in` 入场淡入动画一次后停住；采用宿主 sanitizer 放行的 `<span style>` 内联样式，`message` 为空、不进模型 `transcript.jsonl`）。按触发步 `step_index` 写入 `task-card-ledger.json` 去重，重试与工具循环不重复画；本地任务文件已过期时不画空卡片；可用 `HELM_A_TASK_CARD=0` 关闭。模型侧收到的输入依然只有 `TASK:<id>`。
+
+### 文档与测试同步修订
+
+- **归档 0.0.x 旧文档**：`ARCHITECTURE.md`、`CHANNELS.md`、`PLUGIN.md`、`ISSUES.md`、`OUTPUT-GATE.md`、`BOUNDARIES.md` 移入 `docs/archive/` 并加历史存档声明，修复内部相对链接；修复测试报告中断掉的报告引用。
+- **重写现行文档**：新建当前版 `docs/SPEC.md`（真实数据流、hook 去重/放行规则、存储布局、明确不承诺的云端机密性边界与测试矩阵）；重写 `docs/README.md` 索引；`docs/PANEL.md` 更新 50 条分页（上限 200）、关键词筛选、全文展开与宿主主题桥接说明；`README.md` / `README.en.md` 补 `quick_clip.mjs` 仅 Windows 提示与完整测试命令。
+- **旧评测脚本显式标注存档**：在 `crypto_mcp.mjs`、`mojibake.mjs`、`run_output_gate.py`、`og_session.py`、`measure_model_layer.py`、`set_task.py` 头部注明未挂载或不可运行状态，防止误用。
+- **元数据与测试入口清理**：`plugin.json`、`pojia.md` frontmatter、`doctrine.mjs` 关闭态描述与 sidecar `package.json` 去掉过时的 `carrier` 旧词。
+- **修复浏览器主题回归测试在 Edge 159 下的退出与孤儿进程问题**：`test_host_theme_browser.mjs` 包装为标准 `node:test` 测试项（`node` 直跑与 `node --test` 均通过）；适配新版 Edge 启动器立即以 0 退出、子进程在后台继续运行的行为（改为以 `DevToolsActivePort` 为准判断就绪），结束后按测试专属临时 profile 路径清理进程树并回收临时目录，不在系统后台残留 headless 浏览器。
+
 ## 0.1.1 — 2026-12-26
 
 ### 追加修订（宿主主题与视觉收敛）
@@ -43,7 +57,7 @@
 - 移除 `deliver` 链路（`rules/carrier-delivery.md`、交付面板区与 `record_work.py`/`record_turn.py`）。
 - 移除自研 Python 护栏与重试 hook（`hooks/deny.py`、`hooks/guard_paths.py`、`hooks/stop.py`、`hooks/preinvoke_token.py`、`hooks/helm_gate.py`、`rules/AGENTS.md`、`skills/carrier/`、`scripts/hello.py`）。
 - 移除启动联网检查与 Star 校验（`sidecars/dashboard/{star,update,net}.js`）及重复的 `doctrines/policy.md`、`data/doctrines.json`。
-- 保留评测与输出闸工具（`scripts/crypto_mcp.{mjs,py}`、`scripts/mojibake.mjs`、`scripts/run_output_gate.py`、`scripts/og_session.py`、`tests/test_output_gate.py`）。
+- 评测与输出闸代码处理：删除 `scripts/crypto_mcp.py`，仅保留未挂载的 `scripts/crypto_mcp.mjs`、`scripts/mojibake.mjs`、`scripts/run_output_gate.py`、`scripts/og_session.py`、`tests/test_output_gate.py` 作评测参考（除 `test_output_gate.py` 判定器单测外，端到端 runner 依赖旧 `carrier-crypto` 与 `rules/AGENTS.md`，不能直接用于现行版本）。
 
 ## 未发布 — 2026-12-16
 

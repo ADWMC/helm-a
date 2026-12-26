@@ -281,6 +281,73 @@ test('hooks: prompt_guard ignores stale lastUserInput after sidecar sendMessage 
     assert.deepEqual(JSON.parse(laggingCache.stdout), {});
   });
 });
+test('hooks: prompt_guard injects UI-only task card for sidecar sendMessage and dedupes retries', async () => {
+  const { writeFileSync, appendFileSync } = await import('node:fs');
+  await withTempDir(async (dir) => {
+    // 明文守卫关闭 + 非 pojia 缓存会话也应有卡片（卡片只管 UI 可读性）。
+    const conv = 'conv-card';
+    saveSettings({ guardEnabled: false }, dir);
+    const { token } = storeTask('同步设计文档\n然后审查设计文档', dir);
+    const tPath = join(dir, 'transcript-card.jsonl');
+    const line = (o) => `${JSON.stringify(o)}\n`;
+    const scStep = { step_index: 310, source: 'SYSTEM', type: 'SYSTEM_MESSAGE', created_at: '2026-12-27T00:01:00Z', content: `[Message] timestamp=2026-12-27T00:01:00Z sender=system priority=MESSAGE_PRIORITY_HIGH content=${token}` };
+    writeFileSync(tPath,
+      line({ step_index: 300, source: 'USER_EXPLICIT', type: 'USER_INPUT', created_at: '2026-12-26T23:00:00Z', content: '<USER_REQUEST>上一条旧问题</USER_REQUEST>' }) +
+      line(scStep));
+
+    const call = (over = {}, envExtra = {}) => runNode('scripts/hooks/prompt_guard.mjs', {
+      stdin: JSON.stringify({ conversationId: conv, invocationNum: 0, lastUserInput: '上一条旧问题', transcriptPath: tPath, ...over }),
+      env: { HELM_A_DATA_DIR: dir, ...envExtra },
+    });
+
+    // 1. 首次 sidecar 直发 → 输出唯一一个 JSON，含 injectSteps + user_markdown，不 terminate。
+    const first = await call();
+    const parsed = JSON.parse(first.stdout);
+    assert.equal(parsed.terminationBehavior, undefined);
+    assert.equal(parsed.injectSteps.length, 1);
+    const sysMsg = parsed.injectSteps[0].systemMessage;
+    assert.ok(sysMsg);
+    assert.equal(sysMsg.systemMessage, '');
+    const md = sysMsg.metadata.user_markdown;
+    assert.ok(md.includes(token), 'card contains token');
+    assert.ok(md.includes('同步设计文档') && md.includes('然后审查设计文档') && md.includes('<br>'), 'card contains task preview lines');
+    assert.ok(md.includes('border-left:3px solid #e0712f') && md.includes('rgba(224,113,47,0.10)') && md.includes('animation: fade-in'), 'card carries contrasting orange accent and entrance animation');
+    assert.equal(sysMsg.message, undefined, 'message field omitted (no model text)');
+
+    // 2. 同一轮重试（同一 sidecar step_index 再次 PreInvocation）→ 不重复注入，输出 {}。
+    const retrySameTurn = await call();
+    assert.deepEqual(JSON.parse(retrySameTurn.stdout), {});
+
+    // 3. 工具循环内 PreInvocation（invocationNum=1）→ 不注入卡片。
+    const toolLoop = await call({ invocationNum: 1 });
+    assert.deepEqual(JSON.parse(toolLoop.stdout), {});
+
+    // 4. 用户再次投递同一任务文本（新的 sidecar step_index）→ 生成新卡片。
+    appendFileSync(tPath, line({ ...scStep, step_index: 315, created_at: '2026-12-27T00:05:00Z' }));
+    const secondTurn = await call();
+    assert.ok(JSON.parse(secondTurn.stdout).injectSteps, 'new sidecar step gets a new card');
+
+    // 5. 显式关闭卡片环境变量 → 不注入。
+    appendFileSync(tPath, line({ ...scStep, step_index: 320, created_at: '2026-12-27T00:10:00Z' }));
+    const disabled = await call({}, { HELM_A_TASK_CARD: '0' });
+    assert.deepEqual(JSON.parse(disabled.stdout), {});
+
+    // 6. 任务文件不存在时 → 不画空卡片，走正常守卫放行。
+    const fakeToken = 'TASK:deadbeef1234';
+    appendFileSync(tPath, line({ ...scStep, step_index: 325, content: `[Message] sender=system content=${fakeToken}` }));
+    const missingTask = await call();
+    assert.deepEqual(JSON.parse(missingTask.stdout), {});
+
+    // 7. 任务正文含 < > & 时转义为 HTML 实体，不破坏卡片标签结构。
+    storeTask('对比 <a> & <b> 的区别', dir);
+    const { listTasks: lt } = await import('../scripts/lib/store.mjs');
+    const latest = listTasks(1, dir)[0];
+    appendFileSync(tPath, line({ ...scStep, step_index: 330, content: `[Message] sender=system content=TASK:${latest.id}` }));
+    const escCard = JSON.parse((await call()).stdout);
+    const escMd = escCard.injectSteps[0].systemMessage.metadata.user_markdown;
+    assert.ok(escMd.includes('&lt;a&gt; &amp; &lt;b&gt;') && !escMd.includes('<a>'), 'escapes angle brackets and ampersand');
+  });
+});
 
 test('doctrine: DOCTRINE_OFF preserves tools block and status is pure read', async () => {
   await withTempDir((dir) => {

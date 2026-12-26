@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// 【历史评测存档】旧 carrier-crypto MCP server；未在 mcp_config.json 注册，现行 0.1.x 插件运行时不加载。
+// 当前模型任务读取走 scripts/task_mcp.mjs（helm-task：get_task / read_draft）。
 // carrier-crypto MCP server —— Node 版，零第三方依赖。
 //
 // 为什么搬：Python 版 import cryptography（第三方包），小白不会

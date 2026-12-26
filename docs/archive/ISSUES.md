@@ -1,3 +1,7 @@
+> **历史存档（0.0.x 版本，最后更新 2026-12-16，仅保留作历史研究记录）**
+> 本文描述的 `HELMENC1/2` 加密 token、`carrier-crypto` 的 `decrypt_task`/`deliver`、`rules/AGENTS.md`、`hooks/*.py` Python 钩子和 `stop.py` 恢复环等机制已在 0.1.0 退役，文中引用的部分代码文件在仓库中已不存在。**不代表当前 0.1.1 版本的实现或行为。**
+> 当前架构与使用说明请阅读 [`../../README.md`](../../README.md)、[`../SPEC.md`](../SPEC.md)、[`../PANEL.md`](../PANEL.md)。
+
 # 已知问题清单
 
 审查对象：helm-a `0.0.3`（commit `8582e66`）+ Antigravity App `2.43.1`（Windows）+ 内置 `sidecar_sdk` `1.0.0`。

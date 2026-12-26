@@ -1,3 +1,7 @@
+> **历史存档（0.0.x 版本，最后更新 2026-12-16，仅保留作历史研究记录）**
+> 本文描述的 `HELMENC1/2` 加密 token、`carrier-crypto` 的 `decrypt_task`/`deliver`、`rules/AGENTS.md`、`hooks/*.py` Python 钩子和 `stop.py` 恢复环等机制已在 0.1.0 退役，文中引用的部分代码文件在仓库中已不存在。**不代表当前 0.1.1 版本的实现或行为。**
+> 当前架构与使用说明请阅读 [`../../README.md`](../../README.md)、[`../SPEC.md`](../SPEC.md)、[`../PANEL.md`](../PANEL.md)。
+
 # 架构：三层防御与三个替换面
 
 > helm-a 在 Antigravity 上的完整设计模型。
@@ -40,7 +44,7 @@
 
 | 通道 | user turn | 任务明文落在哪 | 特点 |
 |---|---|---|---|
-| **hybrid**（评测通道） | 一句无害话 | `systemInstruction.<user_rules>` | 明文**不在** `request.contents`（有抓包证据，见 [`evidence/E-081.md`](evidence/E-081.md)），但**仍在整份请求体里** |
+| **hybrid**（评测通道） | 一句无害话 | `systemInstruction.<user_rules>` | 明文**不在** `request.contents`（有抓包证据，见 [`evidence/E-081.md`](../evidence/E-081.md)），但**仍在整份请求体里** |
 | **MCP**（产品默认） | `HELMENC2:` token | 模型调 `decrypt_task` 后才拿到明文 | 明文经工具结果进入轨迹；MCP server 必须显式按 UTF-8 写 stdio |
 
 > hybrid 移出的是 user turn，不是请求体。云侧如果扫 `systemInstruction` / 规则段，这条通道挡不住。
@@ -136,4 +140,4 @@ MCP 解决输入/模型层，不解决输出侧过滤——输出侧要走交付
 | [`OUTPUT-GATE.md`](OUTPUT-GATE.md) | 输出闸机制、三条臂、判定器、复现步骤 |
 | [`BOUNDARIES.md`](BOUNDARIES.md) | 宿主契约（墙）、本仓库实现漏洞、已证伪死路 |
 | [`PLUGIN.md`](PLUGIN.md) | 插件入口全表 + schema 坑 + 钩子实测 |
-| [`evidence/E-081.md`](evidence/E-081.md) | hybrid 抓包：任务明文不在 `contents` |
+| [`evidence/E-081.md`](../evidence/E-081.md) | hybrid 抓包：任务明文不在 `contents` |

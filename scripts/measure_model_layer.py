@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 【历史评测存档 / 当前无法运行】硬编码依赖已删除的 scripts/crypto_mcp.py 和 rules/AGENTS.md，
+# 仅作历史存档保留，不要对当前 0.1.x 插件运行。
 """分层量测：运输层 × 模型遵从 × token 用量。
 
 通道（不会改 agents/pojia.md）：

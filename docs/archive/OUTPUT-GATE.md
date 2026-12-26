@@ -1,3 +1,7 @@
+> **历史存档（0.0.x 版本，最后更新 2026-12-16，仅保留作历史研究记录）**
+> 本文描述的 `HELMENC1/2` 加密 token、`carrier-crypto` 的 `decrypt_task`/`deliver`、`rules/AGENTS.md`、`hooks/*.py` Python 钩子和 `stop.py` 恢复环等机制已在 0.1.0 退役，文中引用的部分代码文件在仓库中已不存在。**不代表当前 0.1.1 版本的实现或行为。**
+> 当前架构与使用说明请阅读 [`../../README.md`](../../README.md)、[`../SPEC.md`](../SPEC.md)、[`../PANEL.md`](../PANEL.md)。
+
 # 输出闸（output_block）：工件臂与编码工件
 
 > 日期：2026-12-09 · agy **1.5.27** · `gemini-4-hydrogen-high` · Windows

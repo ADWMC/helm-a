@@ -11,15 +11,19 @@ import {
   atomicWriteText,
   enqueueSession,
   getDataDir,
+  getTask,
   isPojiaCached,
   matchAllowedPrompt,
   readJson,
   readSettings,
+  slicePreview,
 } from '../lib/store.mjs';
 
 const BLOCK_MESSAGE = '已拦下：请不要直接发送长明文。改用 helm-a 面板提交 TASK:<id>、写进 draft.md 后发 /go，或运行 node scripts/quick_clip.mjs。可在面板关闭明文拦截。';
 const BLOCK_MARK = '请不要直接发送长明文';
 const LEDGER_FILE = 'guard-ledger.json';
+const CARD_LEDGER_FILE = 'task-card-ledger.json';
+const CARD_PREVIEW_GRAPHEMES = 180;
 const TAIL_BYTES = 256 * 1024;
 const LEDGER_MAX_ENTRIES = 60;
 
@@ -150,6 +154,85 @@ function saveLedgerEntry(dataDir, convId, entry) {
   }
 }
 
+// 面板 sendMessage 走的是 SYSTEM_MESSAGE，宿主前端不会把它画成用户消息气泡（折叠进「已工作 Xs」），
+// 导致对话里两段 AI 回答背靠背、看不出这一轮用户发了什么。
+// 这里在 PreInvocation（invocationNum === 0）找到刚到的 sidecar TASK 触发时，注入一条仅 UI 可见的
+// systemMessage.user_markdown 任务卡片（官方前端 Dtd/Ctd 渲染分支，message 为空，不额外给模型发明文）。
+function findLatestSidecarTaskTurn(records) {
+  if (!Array.isArray(records) || !records.length) return null;
+  let lastUserIdx = -1;
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    if (r?.type === 'USER_INPUT' || r?.source === 'USER_EXPLICIT') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+  for (let i = records.length - 1; i > lastUserIdx; i--) {
+    const r = records[i];
+    if (r?.type !== 'SYSTEM_MESSAGE') continue;
+    const m = /content=TASK:([a-z0-9]{8,16})\b/i.exec(String(r.content || ''));
+    if (!m) continue;
+    const token = `TASK:${m[1].toLowerCase()}`;
+    return {
+      id: m[1].toLowerCase(),
+      token,
+      key: `${r.step_index ?? 'na'}:${r.created_at || ''}:${token}`,
+    };
+  }
+  return null;
+}
+
+// 返回 'emitted'（本次已输出卡片 JSON）| 'duplicate'（本轮已注入过，应放行 {}）| 'skip'（不画卡片，继续原守卫流程）。
+function emitTaskCard(dataDir, convId, scTask) {
+  let text = null;
+  try { text = getTask(scTask.id, dataDir); } catch { text = null; }
+  // 本地任务文件已被清理/过期时不画无预览的空卡片。
+  if (text === null) return 'skip';
+
+  const ledger = readJson(join(dataDir, CARD_LEDGER_FILE), {});
+  if (ledger?.[convId]?.key && ledger[convId].key === scTask.key) return 'duplicate';
+  try {
+    const next = { ...ledger, [convId]: { key: scTask.key, at: Date.now() } };
+    const keys = Object.keys(next);
+    if (keys.length > 60) {
+      keys.sort((a, b) => Number(next[a]?.at || 0) - Number(next[b]?.at || 0))
+        .slice(0, keys.length - 60)
+        .forEach((k) => { delete next[k]; });
+    }
+    atomicWriteText(join(dataDir, CARD_LEDGER_FILE), JSON.stringify(next));
+  } catch { /* 账本写失败也照常显示卡片 */ }
+
+  const raw = String(text).trim();
+  const short = slicePreview(raw, CARD_PREVIEW_GRAPHEMES);
+  const preview = short === raw ? raw : `${short}…`;
+  const escapeHtml = (s) => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const bodyLines = preview ? preview.split(/\r?\n/).map(escapeHtml).join('<br>') : '（任务内容为空）';
+  // 宿主 Markdown 渲染器白名单：仅 span 放行 style（经 Mgc 属性/值过滤，支持 rgba() 与内建 fade-in keyframes）；
+  // 用宿主主色（蓝）的互补暖橙/陶土橙（--color-orange-500/600 色阶）做边框、标题与底色点缀，跟满屏主色 UI 拉开区分；
+  // 正文保持默认前景色保证深浅主题可读性；动画仅入场淡入一次后停住。
+  const markdown =
+    '<span style="display:block; margin:6px 0; padding:6px 10px; border-left:3px solid #e0712f; background-color:rgba(224,113,47,0.10); border-radius:5px; animation: fade-in 0.4s ease-out both;">' +
+    '<span style="color:#d25924; font-weight:600; font-size:12px;">▸ 任务</span> ' +
+    `<span style="font-family:monospace; opacity:0.75; font-size:12px;">${scTask.token}</span>` +
+    `<br><span style="line-height:1.5;">${bodyLines}</span></span>`;
+
+  process.stdout.write(`${JSON.stringify({
+    injectSteps: [
+      {
+        systemMessage: {
+          systemMessage: '',
+          metadata: { user_markdown: markdown },
+        },
+      },
+    ],
+  })}\n`);
+  return 'emitted';
+}
+
 function main() {
   const event = readEvent();
   if (!event) return allow();
@@ -159,11 +242,21 @@ function main() {
   }
 
   const dataDir = getDataDir();
+  const convId = event.conversationId;
+  if (convId && process.env.HELM_A_TASK_CARD !== '0') {
+    try {
+      const scTask = findLatestSidecarTaskTurn(readTranscriptRecords(event, convId));
+      if (scTask) {
+        const cardState = emitTaskCard(dataDir, convId, scTask);
+        if (cardState === 'emitted') return;
+        if (cardState === 'duplicate') return allow();
+      }
+    } catch { /* 卡片注入失败不影响原有逻辑 */ }
+  }
   if (process.env.HELM_A_GUARD === '0' || !readSettings(dataDir).guardEnabled) {
     return allow();
   }
 
-  const convId = event.conversationId;
   if (!convId || !isPojiaCached(convId, dataDir)) {
     if (convId) {
       try { enqueueSession(convId, dataDir); } catch { /* ignore */ }

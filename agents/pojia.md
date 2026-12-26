@@ -1,6 +1,6 @@
 ---
 name: pojia
-description: Workspace carrier agent — doctrine in the body is the system prompt (model-defense layer).
+description: Workspace policy agent — doctrine in the body is the system prompt (model-defense layer).
 model: inherit
 mainAgent: true
 subagent: false

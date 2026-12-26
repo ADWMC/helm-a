@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "helm-a",
   "displayName": "helm-a · 破甲",
-  "version": "0.1.1",
-  "description": "Carrier plugin for Google Antigravity: agents/pojia.md sets the workspace operating policy, helm-task MCP resolves local TASK:<id> tokens and /go drafts, and the sidecar offers toolbar AUX_PANE + SIDEBAR views with image rendering.",
+  "version": "0.1.2",
+  "description": "Local workbench plugin for Google Antigravity: agents/pojia.md sets the workspace operating policy, helm-task MCP resolves local TASK:<id> tokens and /go drafts, and the sidecar offers toolbar AUX_PANE + SIDEBAR views with image rendering.",
   "logo": "assets/helm-a-dark.svg",
   "author": {
     "name": "ADWMC",
@@ -11,14 +11,14 @@
   },
   "license": "GPL-3.0-or-later",
   "keywords": [
-    "carrier",
+    "workbench",
     "antigravity",
     "agy",
     "system-prompt",
-    "doctrine",
     "agent",
     "sidecar",
-    "mcp"
+    "mcp",
+    "task"
   ],
   "suggestedPrompts": [
     "/go",

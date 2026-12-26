@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// 【历史评测存档】cp1252 mojibake 编解码工具；非 0.1.x 默认输入通道，仅作历史/手动兜底参考保留。
 /**
  * helm-a transport codec.
  *

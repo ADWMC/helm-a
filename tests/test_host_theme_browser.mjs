@@ -1,22 +1,25 @@
-// Opt-in browser regression: node tests/test_host_theme_browser.mjs
+// Browser regression (works with both `node tests/test_host_theme_browser.mjs` and `node --test`).
 // Runs only against a local fixture server, never a user's app or task data.
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = join(ROOT, 'sidecars/dashboard');
+
+test('host theme browser regression (official preload, 32 checks)', { timeout: 120000 }, async () => {
 const EDGE = process.env.HELM_TEST_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const SDK = process.env.HELM_TEST_PRELOAD || join(homedir(), '.gemini/antigravity/lib/node_modules/sidecar_sdk/preload.js');
 assert.ok(existsSync(EDGE), 'Set HELM_TEST_BROWSER to an installed Chromium/Edge binary');
 assert.ok(existsSync(SDK), 'Set HELM_TEST_PRELOAD to the official sidecar_sdk/preload.js');
 const ARTIFACTS = process.env.HELM_TEST_SCREENSHOTS ? resolve(process.env.HELM_TEST_SCREENSHOTS) : null;
 if (ARTIFACTS) mkdirSync(ARTIFACTS, { recursive: true });
-const PROFILE = mkdtempSync(join(ROOT, 'tmp-host-theme-'));
+const PROFILE = mkdtempSync(join(tmpdir(), 'helm-a-host-theme-'));
 
 const fixtureBridge = `(() => {
   const state = { inject:true, doctrineSynced:true, hasDoctrineSource:true, guardEnabled:true, submitMode:'send', warnings:[], dataDir:'C:/sample/helm-a', draftPath:'C:/sample/helm-a/draft.md', taskCount:1, hasSidecar:true };
@@ -67,7 +70,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try {
   let debug;
   for(let i=0;i<80;i++) {
-    if(browser.exitCode!==null) throw Error(`Browser exited: ${browser.exitCode}`);
+    // Newer Edge (159+) launcher may exit with code 0 while the browser child writes DevToolsActivePort.
     const f=join(PROFILE,'DevToolsActivePort');
     if(existsSync(f)){debug=readFileSync(f,'utf8').trim().split('\n')[0];break;}
     await sleep(100);
@@ -164,10 +167,19 @@ try {
   assert.deepEqual(exceptions,[],'Browser raised uncaught JS exceptions');
   console.log(`PASS ${count} host-theme browser checks; official SDK preload enabled; no app/task data touched`);
 } finally {
-  ws?.close();
-  browser.kill();
+  if (process.platform === 'win32') {
+    const ps = spawn('powershell', ['-NoProfile', '-Command',
+      "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*' + $env:HELM_TEST_PROFILE_NAME + '*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    ], { stdio: 'ignore', env: { ...process.env, HELM_TEST_PROFILE_NAME: basename(PROFILE) } });
+    await new Promise(r => { ps.once('exit', r); ps.once('error', r); });
+  } else {
+    try { browser.kill('SIGKILL'); } catch {}
+  }
+  try { ws?.close(); } catch {}
+  try { browser.kill(); } catch {}
   await new Promise(r=>server.close(r));
   for(let i=0;i<20;i++) {
     try{rmSync(PROFILE,{recursive:true,force:true});break;}catch{await sleep(150);}
   }
 }
+});

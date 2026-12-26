@@ -47,7 +47,7 @@ export function buildDoctrineOff(source) {
   const head = [
     '---',
     'name: pojia',
-    'description: Workspace carrier agent — doctrine injection is switched off.',
+    'description: Workspace policy agent — doctrine injection is switched off.',
     'model: inherit',
     'mainAgent: true',
     'subagent: false',

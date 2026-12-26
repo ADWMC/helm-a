@@ -2,5 +2,5 @@
   "name": "helm-a-dashboard",
   "version": "1.0.0",
   "type": "module",
-  "description": "helm-a carrier workbench sidecar"
+  "description": "helm-a local workbench sidecar"
 }

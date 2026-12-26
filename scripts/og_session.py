@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 【历史评测存档 / 非现行产品链路】服务于旧 run_output_gate.py MCP 通道（carrier-crypto + rules/AGENTS.md），
+# 其中 agents.json 路径与标记格式也已过时；仅保留作历史记录。
 """MCP 通道的会话绑定：建会话 → 标记 pojia → 生成 {sid, task} 信封 token。
 
 0.0.2 起 `decrypt_task` 只收 `{sid, task}` 信封，且 `sid` 必须在

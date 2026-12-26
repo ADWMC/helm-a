@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 【历史工具存档】向已退役的 rules/AGENTS.md 规则槽写任务；0.1.x 请改用面板或 draft.md (/go)。
 """Write the current user command into rules/AGENTS.md.
 
 The system prompt (agents/pojia.md) carries the doctrine; this file carries

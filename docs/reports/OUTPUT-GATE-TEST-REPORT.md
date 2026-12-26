@@ -287,7 +287,7 @@ python scripts\output_gate_enrich.py --dir measure-out\og-L9
 | 文件 | 作用 |
 |---|---|
 | `docs/OUTPUT-GATE.md` | 机制与设计文档（本报告的原理部分） |
-| `docs/evidence/OUTPUT-GATE-REPORT-2026-12-09.md` | 机器生成的逐格尸检表（36 格全量） |
+| `OUTPUT-GATE-REPORT-2026-12-09.md` | 机器生成的逐格尸检表（36 格全量） |
 | `docs/BOUNDARIES.md` | 宿主契约与已证伪的死路 |
 | `scripts/run_output_gate.py` | 矩阵 runner |
 | `scripts/output_gate_judge.py` | 判定器（7 档判定 + 5 档层归因） |
