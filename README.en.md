@@ -42,7 +42,7 @@ A local workbench plugin built strictly on official Antigravity plugin APIs (`ag
 | Skill | `skills/go/SKILL.md` | `/go` trigger calling `read_draft` |
 | MCP | `scripts/task_mcp.mjs` (`helm-task`) | `get_task`, `read_draft` (`eager: true`, zero deps) |
 | Hooks | `scripts/hooks/session_start.mjs`, `prompt_guard.mjs` | UI-only entry pill + session queue, and first-turn plaintext guard (Node.js, fail-open, deduped per user message) |
-| Sidecar | `sidecars/dashboard/` | Compact composer (`/`) and full manager (`/full`) |
+| Sidecar | `sidecars/dashboard/` | Compact composer (`/`) and full manager (`/full`), with a `★` Star dialog (OAuth device flow only, no `gh`) and update check |
 | Shared store | `scripts/lib/store.mjs` | Defaults to `~/.gemini/helm-a` (`HELM_A_DATA_DIR` override) |
 
 ## Verification & uninstall
@@ -56,6 +56,12 @@ node --test tests/test_dashboard_theme.mjs
 
 # Real official preload host-theme browser regression (32 checks, needs local Edge/Chromium)
 node --test tests/test_host_theme_browser.mjs
+
+# Star / update backend & route tests (7 tests, local mocks only; never calls gh CLI)
+node --test tests/test_star_update.mjs
+
+# Star & update modal real browser e2e (41 checks incl. real GitHub device code fetch and interruptibility; needs local Edge/Chromium)
+node --test tests/test_social_browser.mjs
 
 # Legacy output-gate judge & codec unit tests (28 tests; evaluation runner itself is archived)
 python -m unittest tests.test_output_gate

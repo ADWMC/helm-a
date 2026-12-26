@@ -2,62 +2,50 @@
 
 本文件记录 helm-a 每个版本的变更。格式：版本号 → 新增 / 变更 / 修复 / 删除 / 已知。
 
-## 0.1.2 — 2026-12-27
+## 0.1.0 — 2026-12-27
 
-### 新增
-
-- **直发任务卡片（仅 UI 可见）**：解决面板「直接发送」走 `sendMessage`（写入 `SYSTEM_MESSAGE`，宿主前端不画用户气泡、折叠进「已工作 Xs」）导致两段 AI 回答背靠背、看不出本轮任务内容的问题。`prompt_guard.mjs` 在 `invocationNum === 0` 检测到面板 `TASK:` 触发时，通过官方 `PreInvocation` `injectSteps` 注入一条 `systemMessage.user_markdown` 任务卡片（`▸ 任务` 图标标题 + 短 ID + 原文前 180 字素预览，与主色形成互补对比的暖陶土橙左竖线、标题色与 10% 淡橙底色块（正文保持默认前景色），内建 `fade-in` 入场淡入动画一次后停住；采用宿主 sanitizer 放行的 `<span style>` 内联样式，`message` 为空、不进模型 `transcript.jsonl`）。按触发步 `step_index` 写入 `task-card-ledger.json` 去重，重试与工具循环不重复画；本地任务文件已过期时不画空卡片；可用 `HELM_A_TASK_CARD=0` 关闭。模型侧收到的输入依然只有 `TASK:<id>`。
-
-### 文档与测试同步修订
-
-- **归档 0.0.x 旧文档**：`ARCHITECTURE.md`、`CHANNELS.md`、`PLUGIN.md`、`ISSUES.md`、`OUTPUT-GATE.md`、`BOUNDARIES.md` 移入 `docs/archive/` 并加历史存档声明，修复内部相对链接；修复测试报告中断掉的报告引用。
-- **重写现行文档**：新建当前版 `docs/SPEC.md`（真实数据流、hook 去重/放行规则、存储布局、明确不承诺的云端机密性边界与测试矩阵）；重写 `docs/README.md` 索引；`docs/PANEL.md` 更新 50 条分页（上限 200）、关键词筛选、全文展开与宿主主题桥接说明；`README.md` / `README.en.md` 补 `quick_clip.mjs` 仅 Windows 提示与完整测试命令。
-- **旧评测脚本显式标注存档**：在 `crypto_mcp.mjs`、`mojibake.mjs`、`run_output_gate.py`、`og_session.py`、`measure_model_layer.py`、`set_task.py` 头部注明未挂载或不可运行状态，防止误用。
-- **元数据与测试入口清理**：`plugin.json`、`pojia.md` frontmatter、`doctrine.mjs` 关闭态描述与 sidecar `package.json` 去掉过时的 `carrier` 旧词。
-- **修复浏览器主题回归测试在 Edge 159 下的退出与孤儿进程问题**：`test_host_theme_browser.mjs` 包装为标准 `node:test` 测试项（`node` 直跑与 `node --test` 均通过）；适配新版 Edge 启动器立即以 0 退出、子进程在后台继续运行的行为（改为以 `DevToolsActivePort` 为准判断就绪），结束后按测试专属临时 profile 路径清理进程树并回收临时目录，不在系统后台残留 headless 浏览器。
-
-## 0.1.1 — 2026-12-26
-
-### 追加修订（宿主主题与视觉收敛）
-
-- **修复宿主深浅色混排**：新增 `theme.js`，在官方 `preload.js` 之前接管合法的宿主 `theme-change` 主题变量，统一页面、编辑区与正文色（支持 CSS 原色与 HSL 通道、动态切主题与外部窗口消息拦截），不再出现白底深卡。
-- **去模板化视觉**：移除薄荷青装饰、径向渐变、光晕、阴影、统计卡与多层卡片嵌套；改为统一底色、5px 圆角输入框、中性主按钮与分隔线行列表。管理页撤去任务数/同步/运行三张概览卡（任务数并入列表标题，同步与运行信息移入默认折叠的「命令与诊断」），设置默认折叠；管理页不再把文件同步状态显示为当前会话 `pojia` 就绪。
-
-### 新增与变更
-
-- **面板视觉重设计（UI v2）**：`styles.css` 与精简/管理双视图改版为开发者座舱风格（品牌 `ha` 标识 + 薄荷青主色、跟随宿主浅/深主题）；输入台改无内框编辑器并内嵌提交方式分段切换；原生复选框改为滑块开关；管理页新增状态概览卡、任务关键词筛选与相对时间显示。
-- **任务全文接口**：新增 `GET /api/task?id=` 按需读取完整任务正文；`listTasks` 预览改用 `Intl.Segmenter` 按字素簇安全截断，不再切出半枚 emoji 乱码。
-
-### 修复
-
-- **面板极端数据健壮性（break-ui 复验）**：横幅路径/URL 断行与多警告折叠（不再挤占首屏输入框）；预览按字素簇安全截断（杜绝 `` 乱码）并支持 `title`、点击展开全文（`GET /api/task`）与复制正文；任务列表分页加载更多、统一 `显示/总数` 口径、筛选时自动拉全量；字节数 KB/MB 格式化、时间戳区分日期、缺失字段兜底与禁用危险删除、路径按目录边界中间省略、1 MiB 前端预检与错误文案清洗、英文单复数修正。
-- **交互可打断性与防竞态（interrupt-ui）**：`updateSettings` 改为点击即乐观更新本地 UI 并用单调序号忽略乱序旧响应（修复连点分段/开关后旧响应覆盖最终状态、开关回跳及高亮延迟 151ms 的问题）；移除 `submitTask`/`renderImage` 的 `busy` 禁用与点击拦截，改为独立序号防过期结果覆盖，发送/转图互不阻塞，且发送成功后仅在文本未改动时清空输入框；加载更多不再卡 `disabled`、失败回滚分页游标；`<details>` 支持 Escape 中途关闭并归还焦点（原有箭头与滑块 CSS transition 保留未删）。
-- **`prompt_guard.mjs` 误拦与重复 terminate**：sidecar `sendMessage` 以 system 消息写入轨迹且不更新 `lastUserInput`、重启后 `invocationNum` 归零，导致 hook 拿旧明文把后续回合terminate 并写入红字错误。现改为结合 `transcriptPath` 尾部真实 `USER_INPUT` 与 sidecar 触发记录判定，并用 `guard-ledger.json` 对同一条用户消息去重；同一条消息只拦一次，用户新发或手动重发明文仍正常拦截。
-
-## 0.1.0 — 2026-12-26
+> 本版统一承载原 0.1.0 重构线与过程中短暂标记的 0.1.1、0.1.2 改动（0.1.0 正式 tag 与 Release 为首个 0.1 系列正式版本）。
 
 ### 变更
 
-- **无密钥本地短 ID 工作流**：以 `scripts/lib/store.mjs` + `scripts/task_mcp.mjs`（`helm-task` MCP，`get_task` / `read_draft`，`eager: true`）取代 `carrier-crypto` 的 AES-256-GCM 手动加密复制粘贴；所有运行进程共用 `~/.gemini/helm-a`（可用 `HELM_A_DATA_DIR` 覆盖）。
-- **GUI 入口与发送体验**：`sidecars/dashboard/sidecar.json` 新增 `show_in_toolbar: true`、`hide_floating_composer: true` 与 `SIDECAR_UI_ENTRYPOINT_SIDEBAR`（`/full`）；移除 `agent_permissions`；精简视图支持 `send`（`sendMessage`）/ `pill`（`addArtifactComment`）/ `copy` 三种提交模式与 `Ctrl+Enter`、`Ctrl+Shift+Enter`。
-- **Node.js hooks**：新增 `scripts/hooks/session_start.mjs`（仅 UI 可见的面板入口胶囊 + 会话入队）与 `scripts/hooks/prompt_guard.mjs`（仅 `invocationNum === 0` 且确认 pojia 时拦截长明文，严格全串匹配 `TASK:<id>` 或 `/go`）。
-- **快捷入口**：新增 `/go` skill（`skills/go/SKILL.md`）与 `scripts/quick_clip.mjs`（剪贴板直转短 ID 或 PNG）。
-- **文档与规范**：更新 `README.md`、`README.en.md`、`docs/PANEL.md`、`docs/SPEC.md` 范围说明，收窄 `AGENTS.md` §5（允许随插件发布的 `agents/pojia.md`）。
+- **无密钥本地短 ID 工作流**：以 `scripts/lib/store.mjs` + `scripts/task_mcp.mjs`（`helm-task` MCP，仅 `get_task` / `read_draft`，`eager: true`）取代 `carrier-crypto` 手动加解密复制粘贴；所有运行进程共用 `~/.gemini/helm-a`（`HELM_A_DATA_DIR` 可覆盖）。
+- **GUI 入口与三种提交模式**：`sidecar.json` 提供 `/`（`AUX_PANE` 工具栏入口 + 隐藏悬浮输入框）与 `/full`（`SIDEBAR` 管理视图）；精简视图支持 `send`（`sendMessage`）/ `pill`（`addArtifactComment`）/ `copy` 三种提交模式与 `Ctrl+Enter`、`Ctrl+Shift+Enter`。
+- **Node.js hooks**：`scripts/hooks/session_start.mjs`（仅 UI 可见面板入口胶囊 + 会话入队，`HELM_A_NO_PILL=1` 可关）与 `scripts/hooks/prompt_guard.mjs`（`invocationNum === 0` 且确认为 `pojia` 时拦截长明文，严格全串匹配 `TASK:<id>` 或 `/go`）。
+- **快捷入口**：新增 `/go` skill（`skills/go/SKILL.md`）与 `scripts/quick_clip.mjs`（剪贴板转短 ID 或 PNG，仅 Windows）。
+
+### 新增
+
+- **Star 弹窗（仅 OAuth 设备流，不走 `gh` CLI）**：
+  - 两个视图顶栏新增 `★` 按钮随时打开模态弹窗；未 Star 且未「不再提示」时打开面板自动弹出一次（本次页面会话关闭后不反复打扰，`sessionStorage` 记忆；「不再提示」写 `star.json` 永久不再自动弹）。
+  - 弹窗内点「设备码验证」经 GitHub 官方 OAuth 设备流（零 scope）申请一次性验证码，显示大号等宽码，支持一键复制码、复制授权链接、打开 `github.com/login/device` 授权页；授权后当场查一次 Star（204 成功显示感谢并自动关闭；404 提示去点 Star 后可重新验证）。
+  - 安全约束：`access_token` 与 `device_code` 绝不落盘、`device_code` 也不返回给前端；`access_token` 只在局部作用域查一次 Star 随即释放，不保留后台轮询。全程**不调用 `gh` 命令**。
+  - 可随时按 Escape、点遮罩或点关闭中断：关闭弹窗同时调用 `/api/star/cancel` 停止后端设备流轮询，关闭后迟到的响应按序号忽略。
+- **检查更新（含代理感知网络层）**：
+  - 主源走 `github.com/ADWMC/helm-a/releases/latest` 的 302 跳转读取 tag（不占 GitHub API 未认证限额），备源走 API（带 ETag，304 直接复用缓存），数值 semver 比较只在最新版本严格高于当前版本时提示。
+  - 有更新时顶栏出现「有新版本 vX.Y.Z」小按钮，点开弹窗看当前/最新版本与更新要点，支持「复制安装命令」「打开发布页」「复制发布链接」「忽略此版本」。
+  - 缓存放 `<dataDir>/update-cache.json`（6 小时 TTL，不再往插件目录写 `data/update.json`）；设置面板新增「检查更新 → 立即检查」手动按钮和可选「网络代理」输入框（保存到 `state.json` 的 `proxy` 字段，留空自动读环境变量与 Windows 系统代理，自动代理连接失败回退直连一次；显式代理不做直连回退）。
+- **直发任务卡片（仅 UI 可见）**：面板直发 `TASK:` 触发时，`prompt_guard.mjs` 在 `invocationNum === 0` 通过 `PreInvocation` `injectSteps` 注入一条 `systemMessage.user_markdown` 卡片（`▸ 任务` + 短码 + 原文前 180 字素预览，暖陶土橙左竖线与 10% 淡橙底色与主色形成对比，内建 `fade-in` 入场淡入一次，`<span style>` 内联样式）。卡片 `message` 为空、不进模型 `transcript.jsonl`，按 `step_index` 记 `task-card-ledger.json` 去重，`HELM_A_TASK_CARD=0` 可关。
+- **任务全文接口与面板原生风 UI**：新增 `GET /api/task?id=` 按需读取全文，预览用 `Intl.Segmenter` 按字素簇安全截断；面板采用宿主 `theme.js` 主题桥接 + 统一中性原生工具风（浅/深主题跟随、管理页 50 条分页与关键词筛选、设置与诊断默认折叠），不使用渐变/阴影/概览卡。
 
 ### 修复
 
-- **图片渲染**：路径改由环境变量传入 PowerShell，消除命令注入；渲染后在 `finally` 中立即删除临时 `.txt`/`.png`。
-- **关闭 doctrine 保留 `tools:`**：`sidecars/dashboard/lib/doctrine.mjs` 动态提取 `agents/pojia.md` 的 `tools:` 白名单，状态接口严格只读。
-- **agent 状态缓存**：`sidecars/dashboard/lib/agent_state.mjs` 复用 `SidecarApp.getConversationMetadata`，失败不写入 `agents.json`，TTL 统一使用毫秒。
-- **独立 HTTP 安全校验**：`sidecars/dashboard/lib/static_server.mjs` 补齐 CSPRNG Token、`Origin`/`Sec-Fetch-Site`、`Content-Type` 与 1 MiB 请求体上限校验，并与宿主共享同一张路由表。
-- **测试隔离**：新增 `tests/test_helm_a.mjs`（临时 `HELM_A_DATA_DIR`），移除会覆盖实时 `agents.json` 的旧 `tests/test_carrier_base.py`。
+- **面板极端数据与交互健壮性**：长路径/URL 断行与多警告折叠、预览不截断 emoji、任务分页与筛选拉全量、文件大小格式化与缺失字段兜底；设置切换乐观更新并用单调序号防乱序覆盖，发送/转图互不阻塞，`<details>` 支持 Escape 关闭并归还焦点。
+- **图片渲染与 doctrine 安全**：图片路径经环境变量传入 PowerShell（防注入）并在 `finally` 立即删除临时文件；关闭破甲提示词时保留 `tools:` 白名单，状态接口只读。
+- **`prompt_guard.mjs` 误拦与重复 terminate**：结合轨迹尾部真实 `USER_INPUT` 与 sidecar 触发记录判定，用 `guard-ledger.json` 按用户消息去重，同一条消息只拦一次。
+- **独立 HTTP 安全校验**：补齐随机 Token、Origin/Sec-Fetch-Site、Content-Type 与 1 MiB 请求体上限校验。
 
 ### 删除
 
 - 移除 `deliver` 链路（`rules/carrier-delivery.md`、交付面板区与 `record_work.py`/`record_turn.py`）。
-- 移除自研 Python 护栏与重试 hook（`hooks/deny.py`、`hooks/guard_paths.py`、`hooks/stop.py`、`hooks/preinvoke_token.py`、`hooks/helm_gate.py`、`rules/AGENTS.md`、`skills/carrier/`、`scripts/hello.py`）。
-- 移除启动联网检查与 Star 校验（`sidecars/dashboard/{star,update,net}.js`）及重复的 `doctrines/policy.md`、`data/doctrines.json`。
-- 评测与输出闸代码处理：删除 `scripts/crypto_mcp.py`，仅保留未挂载的 `scripts/crypto_mcp.mjs`、`scripts/mojibake.mjs`、`scripts/run_output_gate.py`、`scripts/og_session.py`、`tests/test_output_gate.py` 作评测参考（除 `test_output_gate.py` 判定器单测外，端到端 runner 依赖旧 `carrier-crypto` 与 `rules/AGENTS.md`，不能直接用于现行版本）。
+- 移除自研 Python 护栏与重试 hook（`deny.py`、`guard_paths.py`、`stop.py`、`preinvoke_token.py`、`helm_gate.py`、`rules/AGENTS.md`、`skills/carrier/`、`scripts/hello.py`）。
+- 移除旧版含 `gh` 优先路径的 `star.js`/`update.js`/`net.js` 模块与重复的 `doctrines/policy.md`、`data/doctrines.json`（Star 与更新能力改由纯 OAuth 设备流的 `lib/star.mjs` 与 `lib/update.mjs`/`lib/net.mjs` 提供，不依赖 `gh`）。
+- 删除 `scripts/crypto_mcp.py`，其余 6 个旧评测脚本/参考文件保留但仅在头部存档说明，不接入现行运行链路。
+
+### 文档与测试同步
+
+- 0.0.x 旧文档归档到 `docs/archive/` 并加历史横幅；新建现行 `docs/SPEC.md`，更新 `PANEL.md`、中英文 `README` 与 `CHANGELOG`；元数据去掉过时的 `carrier` 字样。
+- `test_host_theme_browser.mjs` 兼容 `node --test` 与 Edge 159 启动器即退行为，测试结束按临时 profile 清理进程树无残留。
+- 新增 `tests/test_star_update.mjs`（代理链、设备流纯内存/不落 token、取消与忽略持久化、302/API/ETag/忽略更新、HTTP 集成）与 `tests/test_social_browser.mjs`（headless Edge 真弹窗、真实 GitHub 取码、Escape 中断、更新弹窗与忽略流程）。
 
 ## 未发布 — 2026-12-16
 

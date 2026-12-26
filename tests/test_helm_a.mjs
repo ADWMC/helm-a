@@ -103,10 +103,10 @@ test('store: CRUD, traversal guard, draft, queue, ms TTL, settings', async () =>
     assert.deepEqual(drainSessionQueue(dir), ['s-1', 's-2']);
     assert.deepEqual(drainSessionQueue(dir), []);
 
-    assert.deepEqual(readSettings(dir), { inject: true, submitMode: 'send', guardEnabled: true });
+    assert.deepEqual(readSettings(dir), { inject: true, submitMode: 'send', guardEnabled: true, proxy: '' });
     assert.deepEqual(
       saveSettings({ inject: false, submitMode: 'pill', guardEnabled: false }, dir),
-      { inject: false, submitMode: 'pill', guardEnabled: false },
+      { inject: false, submitMode: 'pill', guardEnabled: false, proxy: '' },
     );
     assert.equal(existsSync(join(dir, '.no-guard')), true);
   });

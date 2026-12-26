@@ -21,6 +21,8 @@ import { renderTextToPngBase64 } from '../../scripts/lib/image.mjs';
 import { conversationMeta, drainQueuedSessions, resolveAgent } from './lib/agent_state.mjs';
 import { getDependencyWarnings } from './lib/deps.mjs';
 import { getDoctrineStatus, setInject, syncDoctrine } from './lib/doctrine.mjs';
+import { createStarGate } from './lib/star.mjs';
+import { createUpdateChecker } from './lib/update.mjs';
 import { startStaticServer } from './lib/static_server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,6 +43,7 @@ function buildState(hasSidecar) {
     hasDoctrineSource: doctrine.hasSource,
     guardEnabled: settings.guardEnabled,
     submitMode: settings.submitMode,
+    proxy: settings.proxy || '',
     warnings: getDependencyWarnings(),
     dataDir: DATA_DIR,
     draftPath: getDraftPath(DATA_DIR),
@@ -63,6 +66,7 @@ function createRoutes({ app }) {
     ['/full.js', loadPage('full.js', 'application/javascript; charset=utf-8')],
     ['/i18n.js', loadPage('i18n.js', 'application/javascript; charset=utf-8')],
     ['/theme.js', loadPage('theme.js', 'application/javascript; charset=utf-8')],
+    ['/social.js', loadPage('social.js', 'application/javascript; charset=utf-8')],
     ['/styles.css', loadPage('styles.css', 'text/css; charset=utf-8')],
   ]);
 
@@ -72,12 +76,31 @@ function createRoutes({ app }) {
     apis.get(path).set(method, handler);
   };
 
+  const getProxySetting = () => readSettings(DATA_DIR).proxy || undefined;
+  const starGate = createStarGate({
+    stateFile: join(DATA_DIR, 'star.json'),
+    getProxy: getProxySetting,
+  });
+  const updateChecker = createUpdateChecker({
+    pluginRoot: PLUGIN_ROOT,
+    cacheFile: join(DATA_DIR, 'update-cache.json'),
+    getProxy: getProxySetting,
+  });
+
   api('/api/state', 'GET', () => buildState(hasSidecar));
   api('/api/settings', 'POST', (data) => {
     if (typeof data.inject === 'boolean') setInject(data.inject, DOCTRINE_OPTS);
-    saveSettings({ guardEnabled: data.guardEnabled, submitMode: data.submitMode }, DATA_DIR);
+    saveSettings({ guardEnabled: data.guardEnabled, submitMode: data.submitMode, proxy: data.proxy }, DATA_DIR);
     return buildState(hasSidecar);
   });
+  api('/api/star', 'GET', () => starGate.status());
+  api('/api/star/device', 'POST', (data) => starGate.startDevice({ force: data?.force === true }));
+  api('/api/star/cancel', 'POST', () => starGate.cancel());
+  api('/api/star/dismiss', 'POST', () => starGate.dismiss());
+  api('/api/star/undismiss', 'POST', () => starGate.resetDismiss());
+  api('/api/update', 'GET', () => updateChecker.check({ force: false }));
+  api('/api/update/check', 'POST', (data) => updateChecker.check({ force: data?.force !== false }));
+  api('/api/update/dismiss', 'POST', (data) => updateChecker.dismissVersion(String(data?.version || '')));
   api('/api/session', 'POST', async (data) => {
     const id = String(data?.conversationId || '').trim();
     if (id) enqueueSession(id, DATA_DIR);

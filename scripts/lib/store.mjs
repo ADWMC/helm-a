@@ -260,6 +260,7 @@ export function readSettings(dataDir = getDataDir()) {
     inject: raw.inject !== false,
     submitMode,
     guardEnabled: !existsSync(getGuardOffFile(dataDir)),
+    proxy: typeof raw.proxy === 'string' ? raw.proxy.trim() : '',
   };
 }
 
@@ -270,6 +271,7 @@ export function saveSettings(patch, dataDir = getDataDir()) {
   if (typeof patch.submitMode === 'string' && ['send', 'pill', 'copy'].includes(patch.submitMode)) {
     next.submitMode = patch.submitMode;
   }
+  if (typeof patch.proxy === 'string') next.proxy = patch.proxy.trim().slice(0, 300);
   atomicWriteText(getStateFile(dataDir), JSON.stringify(next, null, 2));
   if (typeof patch.guardEnabled === 'boolean') {
     const offFile = getGuardOffFile(dataDir);

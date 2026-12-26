@@ -1,6 +1,6 @@
 {
   "name": "helm-a-dashboard",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "helm-a local workbench sidecar"
 }

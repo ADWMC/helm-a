@@ -42,7 +42,7 @@
 | Skill | `skills/go/SKILL.md` | `/go` 触发读取 `draft.md` |
 | MCP | `scripts/task_mcp.mjs`（`helm-task`） | `get_task`、`read_draft`（`eager: true`，零第三方依赖） |
 | Hooks | `scripts/hooks/session_start.mjs`、`prompt_guard.mjs` | 新会话入口胶囊与会话入队、首轮明文拦截（Node.js，fail-open，同一条用户消息只拦一次） |
-| Sidecar | `sidecars/dashboard/` | 精简发送面板（`/`）与完整管理视图（`/full`） |
+| Sidecar | `sidecars/dashboard/` | 精简发送面板（`/`）与完整管理视图（`/full`），含 `★` Star 弹窗（仅 OAuth 设备流，不走 `gh`）与检查更新 |
 | 公共存储 | `scripts/lib/store.mjs` | 默认 `~/.gemini/helm-a`（可用 `HELM_A_DATA_DIR` 覆盖） |
 
 ## 验证与卸载
@@ -56,6 +56,12 @@ node --test tests/test_dashboard_theme.mjs
 
 # 真实官方 preload 跨 iframe 宿主主题浏览器回归（32 项，需本机 Edge/Chromium；支持 node 直接运行或 node --test）
 node --test tests/test_host_theme_browser.mjs
+
+# Star / 检查更新后端与路由测试（7 项，纯本地 mock，不触网、不调用 gh CLI）
+node --test tests/test_star_update.mjs
+
+# Star 与更新弹窗真实浏览器测试（41 项检查，含真实 GitHub 一次性取码与中断测试，需本机 Edge/Chromium）
+node --test tests/test_social_browser.mjs
 
 # 历史输出闸判定器与编解码单测（28 项，评测脚本本身仅作存档）
 python -m unittest tests.test_output_gate

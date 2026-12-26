@@ -5,7 +5,10 @@ helm-a 面板通过官方 sidecar 暴露两个视图，均默认采用中性原�
 - `/`（`SIDECAR_UI_ENTRYPOINT_AUX_PANE`，`show_in_toolbar: true`，`hide_floating_composer: true`）：精简发送面板，适合边聊边发。
 - `/full`（`SIDECAR_UI_ENTRYPOINT_SIDEBAR`）：管理视图，提供 `draft.md` 编辑器、任务筛选/全文/删除、全局设置与命令诊断。
 
-两个视图均支持右上角 `EN` / `中文` 语言切换。
+两个视图均支持右上角 `EN` / `中文` 语言切换，顶栏还挂有：
+
+- **`★` 按钮**：随时打开 Star 弹窗（未 Star 且未「不再提示」时，打开面板也会自动弹出一次，本次页面会话手动关过不再自动弹）。
+- **「有新版本 vX.Y.Z」小按钮**：仅当检查更新发现有更高正式版本时出现，点击打开更新弹窗。
 
 ## 精简视图（`/`）
 
@@ -21,6 +24,7 @@ helm-a 面板通过官方 sidecar 暴露两个视图，均默认采用中性原�
    - **明文拦截**开关（关闭时创建 `~/.gemini/helm-a/.no-guard` 文件，开启时删除该文件）
    - 输入框下方的分段按钮也可直接切换**提交方式**（`send` / `pill` / `copy`）
    - `draft.md` 路径与 `node scripts/quick_clip.mjs` 一键复制
+   - **检查更新**与**网络代理（可选）**两项（由 `social.js` 挂载）：立即检查显示结果，代理留空自动读环境变量与系统代理
 
 ## 管理视图（`/full`）
 
@@ -44,4 +48,9 @@ helm-a 面板通过官方 sidecar 暴露两个视图，均默认采用中性原�
 - MCP、hooks、sidecar 与 `quick_clip.mjs` 共用 `scripts/lib/store.mjs` 解析出的 `~/.gemini/helm-a`（可通过 `HELM_A_DATA_DIR` 覆盖），不往会被插件更新覆盖的安装目录写运行状态。
 - 任务文件保留策略：最多 200 个文件、最长 24 小时（每次写入新任务时清理超量/过期文件）。
 - 独立 HTTP 兜底模式（无 `ANTIGRAVITY_SIDECAR_WEB_PORT` 时）强制校验随机 `X-Sidecar-Token`、`Origin`/`Sec-Fetch-Site`、`Content-Type: application/json` 与 1 MiB 请求体上限。
+- **Star 弹窗与设备授权安全**：
+  - 只用 GitHub 官方 OAuth 设备流（零 scope），**不调用 `gh` CLI**，不读取 git 凭据。
+  - `access_token` 和 `device_code` 绝不写入磁盘；`device_code` 也不下发给浏览器；`access_token` 仅在授权成功后当场查一次 Star 即丢弃。
+  - 关闭弹窗（Escape、遮罩、`×`、`稍后`）或点「取消验证」都会立即停止后端设备流轮询并清空内存会话；「不再提示」写入 `~/.gemini/helm-a/star.json` 的 `dismissedAt`。
+- **检查更新缓存与忽略**：缓存位于 `~/.gemini/helm-a/update-cache.json`（6 小时 TTL）；「忽略此版本」只忽略该版本，后续有更高版本会再次提示；更新弹窗只展示要点并提供复制安装命令与打开发布页，不会自动执行安装或覆盖插件。
 - 面板状态读取（`GET /api/state`）严格只读，不会写入备份文件；`POST /api/settings` 中修改 `inject` 才会触发 doctrine 文件同步。

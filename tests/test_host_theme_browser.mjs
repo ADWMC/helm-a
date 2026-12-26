@@ -28,6 +28,8 @@ const fixtureBridge = `(() => {
     let body = state;
     if(u.pathname==='/api/tasks') body={ok:true,items:[{id:'abcdef123456',token:'TASK:abcdef123456',preview:'检查表单校验与键盘操作。',size:48,mtimeMs:Date.now()}]};
     if(u.pathname==='/api/draft') body={ok:true,text:'检查当前改动的边界情况，并给出最小修复。',path:state.draftPath};
+    if(u.pathname==='/api/star') body={starred:true,dismissed:false,device:{active:false}};
+    if(u.pathname==='/api/update') body={updateAvailable:false,currentVersion:'0.1.0',latestVersion:'0.1.0'};
     if(u.pathname==='/api/session') body={ok:true,pojia:true};
     if(u.pathname==='/api/settings'){ Object.assign(state,JSON.parse(opts.body||'{}'));body=state; }
     if(u.pathname==='/api/task') body={ok:true,id:'abcdef123456',token:'TASK:abcdef123456',text:'检查表单校验与键盘操作。'};
@@ -56,7 +58,7 @@ const server = createServer((req,res) => {
   if(url.pathname==='/fixture.js') {res.setHeader('Content-Type','application/javascript');res.end(fixtureBridge);return;}
   if(url.pathname==='/preload.js'){res.setHeader('Content-Type','application/javascript');res.end(readFileSync(SDK));return;}
   let file = url.pathname==='/'?'index.html':url.pathname==='/full'?'full.html':url.pathname.slice(1);
-  if(!['index.html','full.html','styles.css','app.js','full.js','i18n.js','theme.js'].includes(file) || !existsSync(join(WEB,file))) {res.statusCode=404;res.end();return;}
+  if(!['index.html','full.html','styles.css','app.js','full.js','i18n.js','theme.js','social.js'].includes(file) || !existsSync(join(WEB,file))) {res.statusCode=404;res.end();return;}
   let content = readFileSync(join(WEB,file),'utf8');
   if(file.endsWith('.html')) content=content.replace('<script src="/i18n.js"></script>','<script src="/fixture.js"></script><script src="/i18n.js"></script>');
   res.setHeader('Content-Type',file.endsWith('.css')?'text/css':file.endsWith('.js')?'application/javascript':'text/html');

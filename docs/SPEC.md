@@ -1,6 +1,6 @@
-# 产品规格（0.1.2 现行版）
+# 产品规格（0.1.0 现行版）
 
-> 本文描述 **helm-a 0.1.2**（纯官方插件 API 重构版）当前的真实实现、边界与验证状态。
+> 本文描述 **helm-a 0.1.0**（纯官方插件 API 重构版）当前的真实实现、边界与验证状态。
 > 0.0.x 的 `HELMENC` 加密 token、`carrier-crypto` 的 `decrypt_task`/`deliver`、Python 护栏与 `stop.py` 恢复环等旧规格已退役，原文归档在 [`archive/`](archive/)（仅作历史研究记录，不代表现行行为）。
 
 ## 1. 目标与定位
@@ -69,6 +69,18 @@
 - 真正拦截时返回 `terminationBehavior: "terminate"` 并注入一条 `errorMessage.userMessage` 中文提示（引导改用面板、`draft.md` 或 `quick_clip.mjs`），账本最多保存 60 个会话记录。
 - 任何读取/解析异常 → 输出 `{}` 放行（fail-open）。
 
+### 2.4 面板 Star 弹窗与检查更新（网络出网独立模块）
+
+- **Star 弹窗（`sidecars/dashboard/social.js` + `lib/star.mjs`，仅 OAuth 设备流）**：
+  - 精简与管理视图顶栏均挂载 `★` 按钮可手动打开模态弹窗；`!starred && !dismissed` 且本次页面会话未手动关闭过时自动弹出。弹窗挂于 `document.body` 下，不占输入区布局，Escape / 遮罩点击 / 关闭按钮即时关闭。
+  - 点击「设备码验证」后，后端用 OAuth client_id `Ov23linoH9hBeUmTRaX5`（`scope: ''`）向 `github.com/login/device/code` 取一次性码；前端只收到 `userCode` 与 `verificationUri`，`device_code` 不出后端内存。弹窗按后端 `interval`（最小 5s）轮询 `access_token`；拿到 token 后**立即查一次** `GET /user/starred/ADWMC/helm-a`（204 记 `starred:true` 落盘并自动关闭弹窗；404 记 `starred:false` 提示去点 Star 后可重验），token 随局部变量释放，**不落盘、不常驻轮询、不调用 `gh` CLI**。
+  - 关闭弹窗或点「取消验证」会调用 `/api/star/cancel` 递增 `generation` 并唤醒中断睡眠计时器，后端立即停止轮询并清空内存会话；关闭弹窗后前端忽略迟到响应（单调序号 `starSeq`）。
+  - 「不再提示」写 `star.json` 的 `dismissedAt`（此后不再自动弹出，但顶栏 `★` 仍可手动打开并「恢复自动提示」）。
+- **检查更新（`lib/update.mjs` + `lib/net.mjs`）**：
+  - 主源 `GET https://github.com/ADWMC/helm-a/releases/latest`（`noRedirect: true`）解析 302 `Location` 中的 tag；备源 `api.github.com/.../releases/latest` 带 `If-None-Match`（304 复用缓存）。版本号按三段数值比较，仅 `latest > current` 且未「忽略此版本」时顶栏显示「有新版本」小按钮与弹窗入口。
+  - 缓存在 `<dataDir>/update-cache.json`（不写入插件目录），TTL 6 小时；「忽略此版本」把版本号记入 `dismissedVersion` 持久化，出现更高版本时会重新提示。设置里「立即检查」走 `POST /api/update/check` 强制刷新并在设置行内显示结果。
+- **代理网络层（`lib/net.mjs`）**：不依赖原生 `fetch`（不读系统代理）。优先级：设置中的显式 `proxy`（只用该代理，失败不直连回退）→ `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`（及 `NO_PROXY`）→ Windows 注册表系统代理（`ProxyEnable`/`ProxyServer`/`ProxyOverride`，60s 缓存）→ 自动代理失败时回退直连一次。HTTP CONNECT 隧道支持 Basic 认证，12s 超时，最多 5 跳重定向，禁止 HTTPS 降级为 HTTP，跨源跳转剥离 `Authorization`，所有请求带 `User-Agent: helm-a`。仅在用户主动使用 Star 验证或触发检查更新（含打开面板时的 6h 缓存检查）时出网，不影响任务提交、MCP 或 hooks 本地工作。
+
 ## 3. 存储布局与配置开关
 
 默认数据目录 `<dataDir>` = `~/.gemini/helm-a`（`HELM_A_DATA_DIR` 非空时覆盖）：
@@ -77,11 +89,13 @@
 |---|---|---|
 | `tasks/<id>.txt` | 任务原文（最多 200 个 / 24h） | `store.mjs`（sidecar、MCP、hooks、`quick_clip`） |
 | `draft.md` | `/go` 草稿（所有会话共享一份） | `store.mjs`（`/full` 管理页、`read_draft`） |
-| `state.json` | `{"inject": bool, "submitMode": "send"\|"pill"\|"copy"}` | `readSettings` / `saveSettings` |
+| `state.json` | `{"inject": bool, "submitMode": "send"\|"pill"\|"copy", "proxy": string}`（`proxy` 可选，用于 Star/更新出网） | `readSettings` / `saveSettings` |
 | `.no-guard` | 存在即关闭明文拦截 | `saveSettings` 创建/删除，`readSettings` 检测 |
 | `agents.json` | `{<sessionId>: {"pojia": bool, "checkedAt": msTimestamp}}`（TTL 10 分钟） | `store.mjs` 与 `agent_state.mjs` |
 | `session-queue.json` | 待解析会话 ID 队列（最多 64 个，sidecar 每 3 秒消费一批） | `session_start.mjs`、`prompt_guard.mjs`、sidecar |
 | `guard-ledger.json` | 已拦截消息去重账本（最多 60 个会话） | `prompt_guard.mjs` |
+| `star.json` | Star 弹窗状态 `{"starred": bool, "checkedAt": ISO, "dismissedAt": ISO, "login": string}`（**绝不保存任何 token 或 device_code**） | `lib/star.mjs` |
+| `update-cache.json` | 检查更新缓存（6 小时 TTL、最新版本号、ETag、`dismissedVersion`） | `lib/update.mjs` |
 | `doctrine-backup.md` | 原始 `pojia.md` 权威备份 | `doctrine.mjs` |
 
 环境变量开关：
@@ -106,13 +120,15 @@
    - `draft.md` 全局只有一份，A 会话写的草稿在 B 会话发 `/go` 也会读到。
 6. **不使用非官方手段**：不做 CDP 注入、不修改 `app.asar`、不打二进制补丁、不改写宿主网络请求体。唯一的文件写入面是面板「破甲提示词」开关按官方 `agents` 机制覆盖安装目录下的 `agents/pojia.md`（新建会话后生效），共享运行数据全部放在安装目录之外。
 
-## 5. 测试与验证现状（2026-12-26 实测）
+## 5. 测试与验证现状（2026-12-27 实测）
 
 | 验证项 | 命令 | 结果 |
 |---|---|---|
 | 核心插件单测 | `node --test tests/test_helm_a.mjs` | **13/13 通过**（store 增删改查与路径穿越防护、`matchAllowedPrompt` 严格匹配、`task_mcp` UTF-8 JSON-RPC 与工具调用、`SessionStart`/`PreInvocation` 契约、`prompt_guard` 抗 sidecar 误拦与去重、`Intl.Segmenter` 字素簇截断、`doctrine` 关闭保留 `tools:` 且状态只读、`agent_state` 不缓存失败、`static_server` token/Origin/Content-Type/体积校验、PNG 渲染不留临时明文、`pojia` 工具白名单合法性、`HELM_A_DATA_DIR` 生效） |
 | 主题与模板单测 | `node --test tests/test_dashboard_theme.mjs` | **7/7 通过**（深浅系统色与宿主色交叉、HSL 通道与动态切换、拒绝外部窗口消息、预览覆盖与恢复、模板脚本顺序与默认折叠） |
 | 真实浏览器宿主主题回归 | `node --test tests/test_host_theme_browser.mjs`（或 `node tests/test_host_theme_browser.mjs`） | **32/32 通过**（加载官方 `sidecar_sdk/preload.js` 跨 iframe 发送 `theme-change`，校验 320/440/1100 宽度无横向溢出、对比度 ≥ 4.5、无渐变/装饰阴影、设置与诊断默认折叠、管理页不误报当前会话就绪） |
+| Star/更新后端与路由测试 | `node --test tests/test_star_update.mjs` | **7/7 通过**（确认零 `gh`/`child_process` 调用、代理优先级与 NO_PROXY/ProxyOverride、设备流全流程 token 与 device_code 不落盘、取消/不再提示立即中断轮询、302/API/ETag/版本忽略持久化与 TTL、中英 i18n 键一致、真实 HTTP 路由集成） |
+| Star/更新弹窗真实浏览器测试 | `node --test tests/test_social_browser.mjs` | **41 项检查通过**（headless Edge 直连真实 `main.mjs` 与官方 token 校验；深浅主题下自动弹出与 Escape 关闭后输入框立即可用、顶栏 `★` 手动打开、**真实向 GitHub 申请一次性码并渲染**、`deviceCode` 不下发前端、Escape 后后端停止轮询、更新弹窗要点与「忽略此版本」持久化、无未捕获异常） |
 | 历史输出闸判定器单测 | `python -m unittest tests.test_output_gate`（或 `python -m unittest discover -s tests`） | **28/28 通过**（仅测 `outgate_codec` 与 `output_gate_judge`） |
 | 官方插件校验 | `agy plugin validate --json .` | 通过（0 error），识别 `agents:1, hooks:1, mcpServers:1, sidecars:1, skills:1`；有 1 条 warning：根 `AGENTS.md` 不作为 rule 加载（开发规范文件，预期内） |
 

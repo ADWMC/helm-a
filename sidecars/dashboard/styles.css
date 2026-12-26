@@ -145,3 +145,51 @@ kbd { font: 10px var(--ha-mono); border: 1px solid var(--ha-line); border-radius
   .kbd-group { display: none; }
   .topbar { gap: 10px; }
 }
+
+/* Star & update dialogs: flat native modal, host theme tokens, no shadows or gradients. */
+.ha-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0, 0, 0, 0.42);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+:root[data-ha-theme="dark"] .ha-overlay { background: rgba(0, 0, 0, 0.58); }
+.ha-modal {
+  width: 100%; max-width: 430px; max-height: calc(100vh - 32px); overflow-y: auto;
+  background: var(--ha-bg); color: var(--ha-fg);
+  border: 1px solid var(--ha-line); border-radius: 8px;
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+}
+.ha-modal:focus { outline: none; }
+.ha-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ha-modal-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.ha-modal-close { border-color: transparent; min-width: 28px; min-height: 28px; width: 28px; }
+.ha-modal-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ha-modal-foot { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--ha-line); }
+.ha-modal-sub { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ha-fg); }
+.ha-modal-privacy { margin: 0; font-size: 11px; color: var(--ha-muted); line-height: 1.5; }
+.ha-modal-status { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ha-fg); overflow-wrap: anywhere; }
+.ha-modal-status.warn { color: var(--ha-warn); }
+.ha-modal-status.bad { color: var(--ha-bad); }
+.ha-modal-status.ok { color: var(--ha-ok); }
+.ha-code {
+  font-family: var(--ha-mono); font-size: 24px; font-weight: 650; letter-spacing: 0.14em;
+  text-align: center; user-select: all; padding: 12px 10px;
+  background: var(--ha-field); border: 1px solid var(--ha-line); border-radius: 6px;
+}
+.ha-btn-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ha-btn-row .btn, .ha-btn-row .btn-ghost { min-height: 29px; font-size: 12px; }
+.ha-btn-row-end { justify-content: flex-end; }
+.ha-btn-row-between { justify-content: space-between; }
+.ha-inline-muted { font-size: 11px; color: var(--ha-muted); }
+.ha-notes-label { font-size: 12px; font-weight: 600; color: var(--ha-muted); }
+.ha-notes { margin: 0; padding-left: 18px; font-size: 12px; color: var(--ha-fg); display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ha-update-chip { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ha-proxy-input { padding: 4px 8px !important; height: 30px !important; width: 200px !important; max-width: 100%; font-size: 12px !important; }
+.ha-proxy-field { justify-content: flex-end; }
+@media (max-width: 420px) {
+  .ha-modal { padding: 14px; max-height: calc(100vh - 20px); }
+  .ha-overlay { padding: 10px; }
+  .ha-code { font-size: 20px; }
+  .ha-proxy-input { width: 150px !important; }
+}
