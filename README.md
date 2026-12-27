@@ -42,7 +42,7 @@
 | Skill | `skills/go/SKILL.md` | `/go` 触发读取 `draft.md` |
 | MCP | `scripts/task_mcp.mjs`（`helm-task`） | `get_task`、`read_draft`（`eager: true`，零第三方依赖） |
 | Hooks | `scripts/hooks/session_start.mjs`、`prompt_guard.mjs` | 新会话入口胶囊与会话入队、首轮明文拦截（Node.js，fail-open，同一条用户消息只拦一次） |
-| Sidecar | `sidecars/dashboard/` | 精简发送面板（`/`）与完整管理视图（`/full`），含 `★` Star 弹窗（仅 OAuth 设备流，不走 `gh`）与检查更新 |
+| Sidecar | `sidecars/dashboard/` | 精简发送面板（`/`）与完整管理视图（`/full`），含 `★` Star 弹窗（仅 OAuth 设备流，不走 `gh`；不提供「不再自动弹」，仅确认 Star 后停止自动弹）与检查更新 |
 | 公共存储 | `scripts/lib/store.mjs` | 默认 `~/.gemini/helm-a`（可用 `HELM_A_DATA_DIR` 覆盖） |
 
 ## 验证与卸载

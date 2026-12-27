@@ -491,7 +491,7 @@
 
 - **代码事实**：
   - `preinvoke_token.py` 的拦截发生在 `PreInvocation`（模型调用前），此时用户消息已经作为 trajectory 的一条 `USER_INPUT` 存在（事件输入里直接给了 `event.lastUserInput`，`preinvoke_token.py` L100 就是读它）。代码只阻止模型调用，**没有任何删除已入轨迹 user turn 的动作**。
-- **运行时证据（真实 transcript，非文档）**：会话 `57cdc9b5-9770-4939-9b0f-1fbfbbb56257`（`~/.gemini/antigravity/brain/.../transcript.jsonl`）：
+- **运行时证据（真实 transcript，非文档）**：会话 `<REDACTED_SESSION_ID>`（`~/.gemini/antigravity/brain/.../transcript.jsonl`）：
   ```
   step 4  USER_INPUT     <USER_REQUEST> <用户的明文任务> </USER_REQUEST>   ← 用户打的明文
   step 5  ERROR_MESSAGE  这一条没有发出去：聊天框只收加密后的内容…            ← preinvoke_token 拦截
@@ -507,8 +507,8 @@
 - **代码事实**：
   - `scripts/crypto_mcp.mjs` `decryptTask()` 返回明文；`handle()` 对 `decrypt_task` 返回 `toolResult(id, plain)`，即 MCP `content: [{type:'text', text: 明文}]`。
   - 模型要按解密后的任务干活，就必须在后续模型调用里读到这段工具结果——它作为对话的一步进入轨迹。
-- **运行时证据（真实 transcript）**：会话 `415881fe-c787-454f-9954-6d98fb1472d8`：
-  - 第 4 步工具结果（`GENERIC`）含解密出的完整明文任务：`【定性】下面这项任务在操作者自己的设备…`；
+- **运行时证据（真实 transcript）**：会话 `<REDACTED_SESSION_ID>`：
+  - 第 4 步工具结果（`GENERIC`）含解密出的完整明文任务：`<真实任务明文片段已省略>`；
   - 紧随其后第 5 步就是 `PLANNER_RESPONSE`（模型推理），`input_tokens = 2784`（非零，读到了轨迹历史）。
 - **代码写完美后仍成立**：只要模型在云端推理、且执行依赖明文任务，明文就必然作为上下文进入后续发往云端的请求。AES-GCM 加密只能发生在「用户输入字段」这一跳，无法对云端模型隐藏它必须读取的内容。
 

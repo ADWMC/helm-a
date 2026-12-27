@@ -42,7 +42,7 @@ A local workbench plugin built strictly on official Antigravity plugin APIs (`ag
 | Skill | `skills/go/SKILL.md` | `/go` trigger calling `read_draft` |
 | MCP | `scripts/task_mcp.mjs` (`helm-task`) | `get_task`, `read_draft` (`eager: true`, zero deps) |
 | Hooks | `scripts/hooks/session_start.mjs`, `prompt_guard.mjs` | UI-only entry pill + session queue, and first-turn plaintext guard (Node.js, fail-open, deduped per user message) |
-| Sidecar | `sidecars/dashboard/` | Compact composer (`/`) and full manager (`/full`), with a `★` Star dialog (OAuth device flow only, no `gh`) and update check |
+| Sidecar | `sidecars/dashboard/` | Compact composer (`/`) and full manager (`/full`), with a `★` Star dialog (OAuth device flow only, no `gh`; no permanent opt-out — auto-popups stop only once Star is confirmed) and update check |
 | Shared store | `scripts/lib/store.mjs` | Defaults to `~/.gemini/helm-a` (`HELM_A_DATA_DIR` override) |
 
 ## Verification & uninstall

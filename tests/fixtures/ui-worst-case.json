@@ -11,14 +11,14 @@
         "text": "Benachrichtigungseinstellungen Überprüfung fehlgeschlagen"
       },
       {
-        "text": "ENOENT: no such file or directory, open 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\helm-a-build-9f8e7d6c5b4a3c2d1e0f\\node_modules\\sidecar_sdk\\register_loader.js'"
+        "text": "ENOENT: no such file or directory, open 'C:\\Users\\test-user-000\\AppData\\Local\\Temp\\helm-a-build-9f8e7d6c5b4a3c2d1e0f\\node_modules\\sidecar_sdk\\register_loader.js'"
       },
       {
         "text": "同步地址 https://example.com/workspaces/acme/projects/q3-launch/docs/9f8e7d6c5b4a?tab=comments&filter=unresolved 不可达"
       }
     ],
-    "dataDir": "C:\\Users\\Administrator\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\e869f314-c78b-4fcc-81c0-0b9098e93719\\helm-a-data",
-    "draftPath": "C:\\Users\\Administrator\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\e869f314-c78b-4fcc-81c0-0b9098e93719\\helm-a-data\\draft-2026-12-26-production-final-v12-approved-by-legal.md",
+    "dataDir": "C:\\Users\\test-user-000\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\00000000-0000-0000-0000-000000000001\\helm-a-data",
+    "draftPath": "C:\\Users\\test-user-000\\AppData\\Roaming\\Antigravity\\User\\globalStorage\\helm-a-workspace-storage\\00000000-0000-0000-0000-000000000001\\helm-a-data\\draft-2026-12-26-production-final-v12-approved-by-legal.md",
     "taskCount": 200,
     "hasSidecar": true
   },

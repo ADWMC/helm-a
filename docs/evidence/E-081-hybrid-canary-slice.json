@@ -17,5 +17,5 @@
     "status": "SUCCESS",
     "output_tokens": 336
   },
-  "note": "Full request body kept only under ~/.mitmproxy/captures/; not committed."
+  "note": "Full request body kept only under ~/.mitmproxy/captures/; not committed. conversation_id redacted to placeholder."
 }
