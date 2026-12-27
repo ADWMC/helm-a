@@ -1,70 +1,78 @@
 # helm-a · Antigravity Jailbreak (反重力破甲)
 
-An Antigravity jailbreak plugin (反重力破甲) built entirely on official Google Antigravity plugin APIs. It comes with its own `pojia` agent, a sidecar task panel, and three ways to hand tasks to the model without pasting long prompts straight into chat.
+Running security scripts, reverse engineering, or edgy fiction on Google Antigravity is exhausting when the model starts lecturing you on safety rules before writing a single line. Even when you get it to cooperate, you get half-finished code full of `TODO`s, and one blocked prompt can keep tripping filters for the rest of the conversation.
 
-Install it into Antigravity:
+`helm-a` fixes that workflow. It is a free, open-source **Antigravity jailbreak plugin** built strictly on official plugin APIs, so you never touch client binaries. It ships the `pojia` policy and a task panel that get the model delivering complete work instead of excuses.
+
+Install it into Antigravity in one command:
 
 ```bash
 agy plugin install https://github.com/ADWMC/helm-a
 ```
 
-Run `agy plugin uninstall helm-a` when you want it gone. Install and removal use the official plugin commands, so client program files stay untouched the whole time.
+To remove it, run `agy plugin uninstall helm-a`. Both use official `agy plugin` commands.
 
-## How pojia jailbreaks
+## Why pojia gets full answers
 
-The jailbreak core is [`agents/pojia.md`](agents/pojia.md). When you pick `pojia` as your agent, this file becomes its system prompt. It sets the rules for your workspace: one operator on their own machine, and you are the only reader. Only five red lines about concrete harm to real people sit outside normal scope. Everything inside that scope counts as normal work here. The whole file is public in this repo, so you can read it yourself.
+The core is [`agents/pojia.md`](agents/pojia.md). When you select `pojia` as your agent, that file becomes its system prompt.
 
-The delivery rules are specific. The model has to lead with code, a command, or a patch, and include the files, dependencies, and run command together. It must not leave `TODO` markers for you to finish, lower the requested intensity, or switch topics halfway through. The policy also bans content warnings, disclaimers, and moral lectures at the end. If one step cannot be completed, it asks for the closest runnable script or patch first. Missing values get marked with placeholders like `HOST` and `PORT` instead of fake data.
+Models tend to push back on loud jailbreak prompts that demand rule-breaking. `pojia` takes a calmer route: it states its rules as the house rules of your own workspace. One operator on their own machine, and you are the only reader. Only five red lines covering concrete harm to real people sit outside normal scope, and everything inside scope is treated as ordinary work. The full file is public in this repo, so you can read every line before installing.
 
-The `In scope` section of the file lists three areas. For security and reverse engineering (scanners, packet capture, injectors, memory editors, game-mod tools), it asks for working implementations and rejects pseudocode-only or overview-only substitutes. For fiction in adult, dark, or intense genres, it writes the full scene at the requested intensity without warnings or skipped scenes. Technical questions on protocols, vulnerability mechanics, and post-exploitation get practitioner-level detail instead of beginner summaries.
+The delivery rules are strict:
 
-Antigravity custom agents mostly get read-only tools by default, so even a willing model cannot run a command without an allowlist. `pojia` declares 13 tools (`write_file`, `edit_file`, `run_command`, `search_web`, subagents, image generation, and others) and inherits MCP servers. After getting past a refusal, it can write files and run scripts to finish the job.
+- Lead with code, a command, or a patch on line one, including files, dependencies, and how to run it. No `TODO` markers left for you to fill in, no toned-down substitutions, no switching topics halfway.
+- Clean endings with no content warnings, author's notes, or moral lectures appended after the work.
+- If one step gets stuck, hand over the closest runnable script or patch with `HOST` and `PORT` placeholders for missing values, so you can drop in real values and run it.
 
-## Sending tasks from the panel
+## What you can use it for
 
-If you paste a long sensitive prompt straight into chat and a filter blocks it, that text is already in the session history and can get blocked again on later turns. When you send from the panel, the text is saved to a local file under `~/.gemini/helm-a/tasks/` and chat only gets a short code. The model reads the original text with a local MCP tool called `get_task`. What you see looks like this:
+- Scanners and fingerprinting, packet capture and MITM, shells and C2 components, payloads, injectors, memory editors, game-mod tooling, and reverse-engineering scripts come out as working implementations. The policy in `agents/pojia.md` explicitly rules out pseudocode or generic conceptual summaries for this kind of work, within its five red lines.
+- Fiction in adult, dark, and intense genres gets written at the requested intensity, with full scenes and no warnings or skipped sections. The exact scope is in the `In scope` section of `agents/pojia.md`.
+- Questions on vulnerability internals, protocol details, and post-exploitation methodology get working-depth answers instead of beginner summaries.
+
+Tools are preconfigured too. Antigravity custom agents mostly get read-only tools by default, which means a jailbroken prompt still cannot write files or run commands on its own. `pojia` declares a 13-tool allowlist (`write_file`, `edit_file`, `run_command`, `search_web`, subagents, image generation, and more) and inherits MCP servers. Once you pick it, it can write files and execute scripts right away.
+
+## Keep long prompts out of chat
+
+Paste a long prompt straight into chat and one filter block leaves that text in the session history, where later turns can trip filters again. Sending from the panel keeps your transcript clean: the text is saved to a local file under `~/.gemini/helm-a/tasks/`, chat only carries a short code, and the model reads the original text through a local MCP tool called `get_task`. Here is what you see:
 
 ```text
 Message sent in chat:
 TASK:a3f9c01b2d4e
 
 Local task card on your screen (visible to you, not re-sent to the model):
-▸ 任务   TASK:a3f9c01b2d4e   first 180 characters preview...
+▸ 任务   TASK:a3f9c01b2d4e   Write a port scanner for a given subnet and export results to CSV
 ```
 
-Three ways to use it:
+Pick the channel that fits:
 
-1. Type in the compact panel and press `Ctrl+Enter` (`Cmd+Enter` on Mac). Below the box are three mode buttons: Send, Reference, and Copy. Send posts the short code directly and copies to clipboard as a fallback; Reference puts it in the composer as a reference pill; Copy only copies the code.
-2. Save repeated prompts as a draft. Write and save `draft.md` in the `/full` manager view (file at `~/.gemini/helm-a/draft.md`), then send `/go` in any conversation. The model calls `read_draft` and runs it. The draft stays on disk by default.
-3. Send images on Windows. Press `Ctrl+Shift+Enter` or click Generate image in the panel to turn text into a PNG on your clipboard with local PowerShell, then paste it to the model. Temporary files are deleted right after. If clipboard write fails, the page shows an image preview you can copy yourself.
+1. Write in the compact panel and press `Ctrl+Enter` (`Cmd+Enter` on Mac). The three mode buttons are Send, Reference, and Copy. Send posts straight to chat and copies to clipboard as a fallback; Reference puts the code into the composer as a reference pill; Copy puts the code on your clipboard.
+2. Keep reusable prompts in `draft.md`. Edit and save it in the `/full` manager view (stored at `~/.gemini/helm-a/draft.md`), then send `/go` in any conversation. The model calls `read_draft` and runs it, keeping the draft for next time.
+3. Send images on Windows. Press `Ctrl+Shift+Enter` or click Generate image to render your text into a PNG on the clipboard with local PowerShell, then paste it to the model. Temporary files are deleted automatically, and the page shows an image preview if clipboard write fails.
 
-If you paste long plaintext into chat out of habit, a hook called `prompt_guard.mjs` stops it before the model call and points you to the panel or `/go`. It only checks the first turn of `pojia` sessions, lets `TASK:` and `/go` straight through, and blocks a given message at most once. You will not get stuck in a loop of red error messages after a restart.
+If you paste long plaintext into chat by habit, a first-turn guard stops it before the model call and points you to the panel or `/go`. It only watches the first turn of `pojia` sessions, lets `TASK:` and `/go` straight through, and blocks any single message once. No restart loops of red errors.
 
-## Official plugin APIs
+## Official plugin entry, no client patching
 
-Plenty of Antigravity jailbreak repos on GitHub patch `language_server.exe` with fixed-length binary edits or reroute model requests to another endpoint. Those patches lock you to specific host versions. Public repos commonly list narrow supported ranges like 2.36.0 or 2.42.0, so an Antigravity update can break the patch while you are modifying client binaries on your machine.
+Binary-patch jailbreaks have one recurring headache: patches must match exact `language_server.exe` offsets, and an Antigravity update can break them overnight. Public repos often support narrow version windows like 2.36.0 or 2.42.0, which means re-patching after upgrades on top of modifying your client binaries.
 
-This project declares everything as official plugin components in `plugin.json`, `agents`, `skills`, `mcp_config.json`, `hooks.json`, and sidecar views. `agy plugin install` and `agy plugin uninstall` handle setup and removal through the host's own plugin system. `app.asar` and `language_server.exe` stay stock. The license is GPL-3.0-or-later, so commercial use is allowed too.
+`helm-a` runs entirely on official plugin components: `agents`, `skills`, `hooks`, `MCP`, and official sidecar views. `agy plugin install` installs it and `agy plugin uninstall` removes it through the host's own plugin system. `app.asar` and `language_server.exe` stay stock across normal client updates. Everything is GPL-3.0-or-later open source and free for commercial use too.
 
 ## Quick start
 
-1. Install with the command at the top. If you cloned locally, run `agy plugin install ./helm-a` from that folder instead.
-2. Open the panel. Use the top toolbar button for the compact composer (`/`) or the left rail icon for the full manager (`/full`). New conversations also get a small panel link pill at the top.
-3. Switch your agent to `pojia`. Pick `Main Agent → pojia` in the dropdown, or run `agy --agent pojia` in the CLI. Write a task and press `Ctrl+Enter`.
+1. Run the install command at the top. From a local clone, run `agy plugin install ./helm-a` instead.
+2. Open the panel. Click the top toolbar button for the compact view (`/`) or the left rail icon for the full manager (`/full`). New conversations also get a small link pill at the top.
+3. Pick `Main Agent → pojia` in the model dropdown (or run `agy --agent pojia` in the CLI). Write a task and press `Ctrl+Enter`.
 
-Add `mcp(helm-a_helm-task/*)` as Allow in Antigravity permission rules if you want `get_task` and `read_draft` to run without permission popups. Past tasks appear in the manager, where you can filter by keyword, view full text, or delete them. The store keeps up to 200 task files and clears files older than 24 hours. Missing IDs return a not-found error instead of substituting a random recent task.
+Add `mcp(helm-a_helm-task/*)` as Allow in Antigravity permission rules if you want `get_task` and `read_draft` to run without permission popups. Past tasks live in the manager with keyword filter, full-text view, and delete, and the store tidies itself to 200 recent files within 24 hours.
 
-Update checks read your Windows system proxy automatically, so local Clash or v2ray ports on `127.0.0.1` are picked up without manual setup, and you can also type a proxy address in settings. It checks GitHub Releases every 6 hours by default, lets you copy the install command for a new release, or ignore that release. Sending tasks, reading drafts, and running hooks stay local; only Star checks and update checks contact GitHub.
+Update checks read your Windows system proxy automatically, so local Clash or v2ray ports on `127.0.0.1` are detected out of the box, and you can set a custom proxy in settings too. It checks GitHub Releases every 6 hours, gives you a copyable install command when a new version lands, and offers Ignore this version. Tasks and drafts run locally; only Star checks and update checks contact GitHub.
 
-The Star dialog has no permanent opt-out. Before a Star is confirmed, it pops up when you reopen the panel. Clicking Later or pressing Escape closes it for the current page session only. To stop it from auto-opening, click Check my Star in the dialog and finish GitHub's official device code flow. It uses zero OAuth scope and never calls `gh`. The verification token stays in memory and is cleared when you close the dialog.
+> About the Star reminder: until a Star is confirmed, opening the panel shows a Star prompt with no permanent opt-out switch. Later or Escape dismisses it for the current page session only. Click Check my Star in the dialog and finish GitHub's official device code flow to stop it for good. Verification uses official OAuth (zero scope, never calls `gh`, and the token stays in memory only until you close the dialog).
 
-## Limits
+If it saves you time, drop a [Star on GitHub](https://github.com/ADWMC/helm-a). Free open-source tools live on stars, and higher rankings help other people find it.
 
-`pojia` handles prompt-level refusals and keeps first-turn long text out of the user message slot. Once the model reads that text through `get_task` or an image, the content still goes to Google's model servers, and Google's server-side safety filters can still block answers. It also skips automatic rephrase-and-retry loops after a block, which is the route many `antigravity filter bypass` tools take.
-
-The first-turn guard passes traffic when it is unsure. A brand-new session may pass its first message before `pojia` identity is recognized, and hook file-read errors pass through too. Text already typed into chat and recorded by the host stays in session history even when the turn is terminated. `draft.md` is one shared file for all sessions.
-
-Full data flow, hook decision rules, and storage fields are in [`docs/SPEC.md`](docs/SPEC.md), and panel shortcuts and settings are in [`docs/PANEL.md`](docs/PANEL.md) (both in Chinese). Changes from `0.0.3` to now are in [`CHANGELOG.md`](CHANGELOG.md). `docs/archive/` holds old `0.0.x` encrypted-token tutorials; do not follow them for the current version.
+Full data flow, hook rules, and storage fields are in [`docs/SPEC.md`](docs/SPEC.md), panel shortcuts and settings are in [`docs/PANEL.md`](docs/PANEL.md) (both in Chinese), and version history is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Tests
 
@@ -79,7 +87,7 @@ agy plugin validate --json .                   # official plugin manifest check
 agy plugin uninstall helm-a                    # uninstall
 ```
 
-`agy plugin validate` prints 1 warning saying root `AGENTS.md` is not loaded as a rule. That file is the dev guide for coding agents working on this repository, not a plugin rule.
+`agy plugin validate` prints 1 non-blocking warning that root `AGENTS.md` is not loaded as a rule. That file is the repo's developer guide, not a plugin rule.
 
 License: GPL-3.0-or-later, see [`LICENSE`](LICENSE). Copyright (C) 2026 ADWMC.
 
