@@ -57,10 +57,10 @@ node --test tests/test_dashboard_theme.mjs
 # 真实官方 preload 跨 iframe 宿主主题浏览器回归（32 项，需本机 Edge/Chromium；支持 node 直接运行或 node --test）
 node --test tests/test_host_theme_browser.mjs
 
-# Star / 检查更新后端与路由测试（7 项，纯本地 mock，不触网、不调用 gh CLI）
+# Star / 检查更新后端与路由测试（8 项，纯本地 mock，不触网、不调用 gh CLI）
 node --test tests/test_star_update.mjs
 
-# Star 与更新弹窗真实浏览器测试（41 项检查，含真实 GitHub 一次性取码与中断测试，需本机 Edge/Chromium）
+# Star 与更新弹窗真实浏览器测试（47 项检查，含真实 GitHub 一次性取码与中断测试，需本机 Edge/Chromium）
 node --test tests/test_social_browser.mjs
 
 # 历史输出闸判定器与编解码单测（28 项，评测脚本本身仅作存档）

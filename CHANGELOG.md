@@ -15,11 +15,11 @@
 
 ### 新增
 
-- **Star 弹窗（仅 OAuth 设备流，不走 `gh` CLI）**：
-  - 两个视图顶栏新增 `★` 按钮随时打开模态弹窗；未 Star 且未「不再提示」时打开面板自动弹出一次（本次页面会话关闭后不反复打扰，`sessionStorage` 记忆；「不再提示」写 `star.json` 永久不再自动弹）。
-  - 弹窗内点「设备码验证」经 GitHub 官方 OAuth 设备流（零 scope）申请一次性验证码，显示大号等宽码，支持一键复制码、复制授权链接、打开 `github.com/login/device` 授权页；授权后当场查一次 Star（204 成功显示感谢并自动关闭；404 提示去点 Star 后可重新验证）。
-  - 安全约束：`access_token` 与 `device_code` 绝不落盘、`device_code` 也不返回给前端；`access_token` 只在局部作用域查一次 Star 随即释放，不保留后台轮询。全程**不调用 `gh` 命令**。
-  - 可随时按 Escape、点遮罩或点关闭中断：关闭弹窗同时调用 `/api/star/cancel` 停止后端设备流轮询，关闭后迟到的响应按序号忽略。
+- **Star 弹窗（仅 OAuth 设备流，不走 `gh` CLI；不提供永久免打扰）**：
+  - 两个视图顶栏新增 `★` 按钮随时打开模态弹窗；未确认 Star 时打开面板自动弹出，弹窗**不提供「不再自动弹 / 不再提示」选项**（后端无 dismiss 接口，`star.json` 不写 `dismissedAt`）。「稍后」/ Escape / 遮罩 / `×` 只记本次页面会话（`sessionStorage`），重开面板标签还会提醒；只有确认 `starred: true` 后不再自动弹。
+  - 坦白自嘲文案明确规则（点一颗就不弹，不点下次还提醒），主按钮「去 GitHub 点 Star」，次按钮「查一下 Star 没有」点击后才经 GitHub 官方 OAuth 设备流（零 scope）申请一次性验证码；大号等宽码展示，支持复制码、复制验证链接、打开 GitHub 验证页。不显示常驻分钟倒计时（仅最后 2 分钟提示快过期）。
+  - Token 内存与复查规则：`access_token` 与 `device_code` 绝不写盘、`device_code` 不下发前端。授权后自动查一次 Star：204 立即销毁内存 token、落盘 `{starred:true, checkedAt, login?}` 并在显示感谢后自动关闭；404 不写 `star.json`，token 仅在内存保留最多 10 分钟供用户点「我点好 Star 了，再查一下」（`/api/star/check`）复用再查一次，**不重新取码、不做后台自动 Star 轮询**。查到 Star、关窗/取消验证、超过 10 分钟 TTL 或 token 返回 401/403 任一发生立即销毁内存 token。全程**不调用 `gh` 命令**。
+  - 可随时按 Escape、点遮罩或点关闭中断：关闭弹窗同时调用 `/api/star/cancel` 停止后端设备流轮询并销毁内存 token，关闭后迟到的响应按序号忽略。
 - **检查更新（含代理感知网络层）**：
   - 主源走 `github.com/ADWMC/helm-a/releases/latest` 的 302 跳转读取 tag（不占 GitHub API 未认证限额），备源走 API（带 ETag，304 直接复用缓存），数值 semver 比较只在最新版本严格高于当前版本时提示。
   - 有更新时顶栏出现「有新版本 vX.Y.Z」小按钮，点开弹窗看当前/最新版本与更新要点，支持「复制安装命令」「打开发布页」「复制发布链接」「忽略此版本」。

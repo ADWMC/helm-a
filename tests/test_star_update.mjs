@@ -35,10 +35,11 @@ test('no gh CLI dependency in star backend or social UI', () => {
   const uiSrc = readFileSync(join(WEB, 'social.js'), 'utf8');
   assert.doesNotMatch(uiSrc, /\.innerHTML\s*=/, 'social.js must build DOM nodes without innerHTML');
   assert.doesNotMatch(uiSrc, /child_process|\bgh\s+api\b/, 'social.js must not rely on gh CLI');
+  assert.ok(!uiSrc.includes('/api/star/dismiss') && !uiSrc.includes("t('star.dismiss')"), 'Star modal must not provide permanent auto-popup opt-out');
 
   // main.mjs must serve /social.js and expose star/update endpoints.
   const mainSrc = readFileSync(join(WEB, 'main.mjs'), 'utf8');
-  for (const route of ['/social.js', '/api/star', '/api/star/device', '/api/star/cancel', '/api/star/dismiss', '/api/update', '/api/update/check', '/api/update/dismiss']) {
+  for (const route of ['/social.js', '/api/star', '/api/star/device', '/api/star/check', '/api/star/cancel', '/api/update', '/api/update/check', '/api/update/dismiss']) {
     assert.ok(mainSrc.includes(`'${route}'`), `main.mjs missing ${route}`);
   }
 });
@@ -147,7 +148,7 @@ test('star device flow: happy path stores only state flags, never token/device_c
   }
 });
 
-test('star device flow: authorized but not starred, cancel and dismiss interrupt immediately', async () => {
+test('star device flow: authorized but not starred, cancel interrupts and no permanent opt-out', async () => {
   const dir = makeTempDir('ha-star-cancel-');
   const stateFile = join(dir, 'star.json');
   let tokenPolls = 0;
@@ -188,13 +189,86 @@ test('star device flow: authorized but not starred, cancel and dismiss interrupt
     await sleep(180);
     assert.equal(tokenPolls, afterCancelCount, 'no polling requests after cancel()');
 
-    // Dismiss persists dismissedAt and blocks non-forced start.
-    const dismissed = g2.dismiss();
-    assert.equal(dismissed.dismissed, true);
+    // 不提供「以后都不再自动弹」：后端无 dismiss/resetDismiss 方法，status 也不返回 dismissed 字段。
+    assert.equal(typeof g2.dismiss, 'undefined');
+    assert.equal(typeof g2.resetDismiss, 'undefined');
+    assert.equal('dismissed' in g2.status(), false);
+    assert.ok(existsSync(stateFile) === false || !readFileSync(stateFile, 'utf8').includes('dismissedAt'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('star token grace rule: recheck reuses memory token, close/timeout destroys it, 404 never touches disk', async () => {
+  const dir = makeTempDir('ha-star-grace-');
+  const TOKEN = 'tok_memory_only_abcdef123456';
+  const DEVICE_CODE = 'dc_memory_only_abcdef123456';
+
+  const makeMock = (starStatusRef, counters) => async (url, init) => {
+    const p = new URL(url).pathname;
+    if (p === '/login/device/code') {
+      return { status: 200, headers: {}, text: JSON.stringify({ device_code: DEVICE_CODE, user_code: 'A1B2-C3D4', expires_in: 900, interval: 1 }) };
+    }
+    if (p === '/login/oauth/access_token') {
+      counters.tokenCalls += 1;
+      return { status: 200, headers: {}, text: JSON.stringify({ access_token: TOKEN }) };
+    }
+    if (p === '/user/starred/ADWMC/helm-a') {
+      counters.starCalls += 1;
+      assert.equal(init.headers.authorization, `Bearer ${TOKEN}`);
+      return { status: starStatusRef.code, headers: {}, text: '' };
+    }
+    if (p === '/user') {
+      return { status: 200, headers: {}, text: JSON.stringify({ login: 'gooduser' }) };
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+
+  try {
+    // Scenario 1: auth → 404 (no disk write, token kept in memory) → user stars → recheck reuses token → 204 destroys token & persists.
+    const file1 = join(dir, 's1.json');
+    const starRef = { code: 404 };
+    const counters = { tokenCalls: 0, starCalls: 0 };
+    const g1 = createStarGate({ stateFile: file1, request: makeMock(starRef, counters), pollIntervalMs: 10, tokenGraceMs: 60_000 });
+    await g1.startDevice();
+    assert.ok(await waitUntil(() => g1.status().phase === 'not-starred'), 'reached not-starred after first check');
+    assert.equal(g1.status().canRecheck, true, 'token kept in memory for user-triggered recheck');
+    assert.equal(g1.status().device.active, false, 'device polling stopped');
+    assert.equal(existsSync(file1), false, '404 must NOT write star.json');
+    assert.equal(counters.tokenCalls, 1);
+
+    starRef.code = 204; // user went to GitHub and starred
+    const after = await g1.recheck();
+    assert.equal(after.starred, true);
+    assert.equal(after.canRecheck, false, 'token destroyed immediately on confirmed Star');
+    assert.equal(counters.tokenCalls, 1, 'no new OAuth code/token exchange needed for recheck');
+    assert.equal(counters.starCalls, 2);
+    const raw = readFileSync(file1, 'utf8');
+    assert.ok(!raw.includes(TOKEN) && !raw.includes(DEVICE_CODE), 'persisted state never includes token/device_code');
+    assert.equal(JSON.parse(raw).starred, true);
+
+    // Scenario 2: cancel/close destroys in-memory token right away; recheck returns needAuth without hitting GitHub.
+    const file2 = join(dir, 's2.json');
+    const starRef2 = { code: 404 };
+    const counters2 = { tokenCalls: 0, starCalls: 0 };
+    const g2 = createStarGate({ stateFile: file2, request: makeMock(starRef2, counters2), pollIntervalMs: 10, tokenGraceMs: 60_000 });
     await g2.startDevice();
-    assert.equal(g2.status().device.active, false, 'dismissed gate does not start device flow unless forced');
-    const reset = g2.resetDismiss();
-    assert.equal(reset.dismissed, false);
+    assert.ok(await waitUntil(() => g2.status().canRecheck === true), 'token held before cancel');
+    g2.cancel();
+    assert.equal(g2.status().canRecheck, false, 'cancel destroys token in memory immediately');
+    const starCallsBefore = counters2.starCalls;
+    const r2 = await g2.recheck();
+    assert.equal(r2.needAuth, true);
+    assert.equal(counters2.starCalls, starCallsBefore, 'recheck without token makes zero Star API requests');
+    assert.equal(existsSync(file2), false, 'cancel never creates star.json');
+
+    // Scenario 3: token auto-expires after tokenGraceMs even without explicit cancel.
+    const file3 = join(dir, 's3.json');
+    const g3 = createStarGate({ stateFile: file3, request: makeMock({ code: 404 }, { tokenCalls: 0, starCalls: 0 }), pollIntervalMs: 10, tokenGraceMs: 40 });
+    await g3.startDevice();
+    assert.ok(await waitUntil(() => g3.status().canRecheck === true), 'token initially available in scenario 3');
+    await sleep(90);
+    assert.equal(g3.status().canRecheck, false, 'token auto-cleared after grace TTL');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -290,7 +364,7 @@ test('i18n zh/en key parity and social.js referenced keys exist', () => {
   const zh = sandbox.window.HELM_I18N.t;
   const zhDict = code.match(/zh:\s*\{([\s\S]*?)\n    \},\n    en:/)[1];
   const enDict = code.match(/en:\s*\{([\s\S]*?)\n    \},\n  \};/)[1];
-  const keysOf = (block) => [...block.matchAll(/^\s*'([^']+)':/gm)].map((m) => m[1]);
+  const keysOf = (block) => [...block.matchAll(/^\s*['"]([^'"]+)['"]:/gm)].map((m) => m[1]);
   const zk = keysOf(zhDict);
   const ek = keysOf(enDict);
   // diag.taskOne is an intentional en-only plural key consumed directly by t('diag.taskCount').
@@ -350,10 +424,11 @@ test('live HTTP integration: social.js page, star routes and update cache route'
     assert.equal(star0.starred, false);
     assert.equal(star0.device.active, false);
 
-    const dis = await (await fetch(`${base}/api/star/dismiss`, { method: 'POST', headers, body: '{}' })).json();
-    assert.equal(dis.dismissed, true);
-    const und = await (await fetch(`${base}/api/star/undismiss`, { method: 'POST', headers, body: '{}' })).json();
-    assert.equal(und.dismissed, false);
+    // Star 弹窗不提供永久关闭接口：即使绕过界面直接 POST 也返回 404。
+    const disRes = await fetch(`${base}/api/star/dismiss`, { method: 'POST', headers, body: '{}' });
+    assert.equal(disRes.status, 404);
+    const undRes = await fetch(`${base}/api/star/undismiss`, { method: 'POST', headers, body: '{}' });
+    assert.equal(undRes.status, 404);
 
     const upd = await (await fetch(`${base}/api/update`)).json();
     assert.equal(upd.latestVersion, '0.1.0');
@@ -363,6 +438,9 @@ test('live HTTP integration: social.js page, star routes and update cache route'
     // Star cancel is safe even with no active device session.
     const can = await (await fetch(`${base}/api/star/cancel`, { method: 'POST', headers, body: '{}' })).json();
     assert.equal(can.device.active, false);
+    const chk = await (await fetch(`${base}/api/star/check`, { method: 'POST', headers, body: '{}' })).json();
+    assert.equal(chk.needAuth, true);
+    assert.equal(chk.canRecheck, false);
   } finally {
     child.kill('SIGKILL');
     await new Promise((r) => { child.once('exit', r); setTimeout(r, 1500); });

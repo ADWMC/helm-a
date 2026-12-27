@@ -121,11 +121,8 @@ test('social modal browser e2e (Star device code live + update dialog + interrup
         await call('Page.navigate', { url: `http://127.0.0.1:${port}${view}?themeRun=${view}-${osTheme}-${Date.now()}` });
         await sleep(900);
 
-        // Star modal auto-opens when not starred and not dismissed (fresh DATA_DIR on first pass).
-        // After first pass we close (sessionStorage per page origin persists across navigations in same tab) — reset sessionStorage for deterministic per-theme test.
+        // Star modal auto-opens whenever not starred (only per-page sessionStorage 'later' suppresses within one page session).
         await evaluate(`sessionStorage.removeItem('ha-star-closed')`);
-        // Clean dismiss state on server so auto-popup can be exercised per theme too.
-        await fetch(`${base}/api/star/undismiss`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': await pageToken(base) } , body: '{}' });
         await call('Page.reload');
         await sleep(800);
 
@@ -144,6 +141,10 @@ test('social modal browser e2e (Star device code live + update dialog + interrup
           };
         })()`);
         ok(initial.open && initial.role === 'dialog', `Star modal should auto-open ${view}/${osTheme}: ${JSON.stringify(initial)}`);
+        const btnTexts = await evaluate(`[...document.querySelectorAll('#ha-star-overlay button, #ha-star-overlay a')].map((b) => b.textContent.trim())`);
+        ok(!btnTexts.includes('不再提示') && !btnTexts.includes("Don't show again") && btnTexts.includes('稍后'), `Star modal has Later only, no permanent opt-out: ${JSON.stringify(btnTexts)}`);
+        const cta = await evaluate(`(() => { const a = document.getElementById('ha-star-open-repo-btn'); return a ? { tag: a.tagName, text: a.textContent.trim(), href: a.href } : null; })()`);
+        ok(cta && cta.tag === 'A' && cta.text === '去 GitHub 点 Star' && cta.href.includes('github.com/ADWMC/helm-a'), 'Primary CTA is Open repo to Star link: ' + JSON.stringify(cta));
         ok(initial.starBtn && initial.updateChipVisible, 'topbar star button and update chip present');
         ok(initial.shadow === 'none', 'modal has no box-shadow');
         ok(!initial.overflow, 'no horizontal overflow');
@@ -178,7 +179,7 @@ test('social modal browser e2e (Star device code live + update dialog + interrup
       // Open via star icon then click 设备码验证 / Verify with device code button (first .btn inside star modal foot)
       await evaluate(`document.getElementById('ha-star-open-btn').click()`);
       await sleep(300);
-      await evaluate(`(() => { const b = document.querySelector('#ha-star-overlay .ha-modal-foot button.btn'); b && b.click(); })()`);
+      await evaluate(`(() => { const b = document.getElementById('ha-star-check-btn'); b && b.click(); })()`);
 
       let codeInfo = null;
       for (let i = 0; i < 40; i += 1) {

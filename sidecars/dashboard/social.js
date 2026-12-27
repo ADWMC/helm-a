@@ -174,13 +174,15 @@
     btn.replaceChildren(document.createTextNode(label));
   }
 
-  // ---------- Star 弹窗（仅设备流） ----------
+  // ---------- Star 弹窗（仅设备流；无永久免打扰按钮） ----------
   let starState = null;
   let starPollTimer = null;
   let starAutoCloseTimer = null;
   let starTimers = [];
   let starSeq = 0;
   let startingDevice = false;
+  let checkingStar = false;
+  let needAuthHint = false;
 
   const starModal = createModal({
     overlayId: 'ha-star-overlay',
@@ -188,12 +190,14 @@
     onClose: () => {
       starSeq += 1;
       startingDevice = false;
+      checkingStar = false;
+      needAuthHint = false;
       stopStarPolling();
       for (const id of starTimers) clearTimeout(id);
       starTimers = [];
       if (starAutoCloseTimer) { clearTimeout(starAutoCloseTimer); starAutoCloseTimer = null; }
       sessionSet('ha-star-closed', '1');
-      // 关闭弹窗即停止后台设备流轮询，不在后台挂着等用户。
+      // 关闭弹窗即停止设备码轮询并销毁内存中的 token。
       api('/api/star/cancel', { method: 'POST', body: {} })
         .then((s) => { starState = s; })
         .catch(() => {});
@@ -224,14 +228,50 @@
       return;
     }
 
-    starModal.body.appendChild(el('p', { class: 'ha-modal-sub', text: t('star.desc') }));
+    const repoUrl = s.repoUrl || REPO_URL;
 
     if (s.starred && !(s.device && s.device.active)) {
       starModal.body.appendChild(el('p', {
         class: 'ha-modal-status ok',
         text: s.login ? t('star.doneAs', { login: s.login }) : t('star.done'),
       }));
-    } else if (s.device && s.device.active) {
+      starModal.foot.appendChild(el('div', { class: 'ha-btn-row ha-btn-row-end' }, [
+        el('button', { class: 'btn-ghost', type: 'button', text: t('modal.close'), onclick: () => starModal.close() }),
+      ]));
+      return;
+    }
+
+    // 底部统一一行：复制仓库链接 + 稍后（只关本次页面会话）
+    starModal.foot.appendChild(el('div', { class: 'ha-btn-row ha-btn-row-between' }, [
+      el('button', {
+        class: 'btn-ghost',
+        id: 'ha-star-copy-repo',
+        type: 'button',
+        text: t('star.copyRepo'),
+        onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (await copyText(repoUrl)) {
+            flashButtonLabel(btn, t('action.copied'), () => { btn.textContent = t('star.copyRepo'); }, starTimers);
+          }
+        },
+      }),
+      el('button', {
+        class: 'btn-ghost',
+        id: 'ha-star-close-later',
+        type: 'button',
+        text: t('star.closeLater'),
+        onclick: () => starModal.close(),
+      }),
+    ]));
+
+    starModal.body.appendChild(el('p', { class: 'ha-modal-sub', text: t('star.desc') }));
+
+    if (startingDevice) {
+      starModal.body.appendChild(el('p', { class: 'ha-modal-status', text: t('star.requesting') }));
+      return;
+    }
+
+    if (s.device && s.device.active) {
       starModal.body.appendChild(el('div', { class: 'ha-code', text: s.device.userCode || '' }));
       const codeCopyBtn = el('button', {
         class: 'btn',
@@ -259,23 +299,64 @@
         rel: 'noopener noreferrer',
         text: t('star.openDevice'),
       });
-      const cancelBtn = el('button', {
-        class: 'btn-ghost',
-        type: 'button',
-        text: t('star.cancelFlow'),
-        onclick: async () => {
-          stopStarPolling();
-          try { starState = await api('/api/star/cancel', { method: 'POST', body: {} }); } catch { /* keep state */ }
-          if (starModal.isOpen()) renderStarModal();
-        },
-      });
       starModal.body.appendChild(el('div', { class: 'ha-btn-row' }, [codeCopyBtn, openBtn, linkCopyBtn]));
-      const mins = Math.max(1, Math.ceil(((s.device.expiresAt || Date.now()) - Date.now()) / 60000));
-      starModal.body.appendChild(el('p', { class: 'ha-modal-status', text: t('star.waiting', { min: mins }) }));
-      starModal.body.appendChild(el('div', { class: 'ha-btn-row ha-btn-row-end' }, [cancelBtn]));
-    } else {
-      if (s.phase === 'not-starred') {
+
+      const nearlyExpired = s.device.expiresAt && (s.device.expiresAt - Date.now() < 2 * 60 * 1000);
+      starModal.body.appendChild(el('p', {
+        class: nearlyExpired ? 'ha-modal-status warn' : 'ha-modal-status',
+        text: nearlyExpired ? t('star.expiringSoon') : t('star.waiting'),
+      }));
+      starModal.body.appendChild(el('div', { class: 'ha-btn-row ha-btn-row-end' }, [
+        el('button', {
+          class: 'btn-ghost',
+          type: 'button',
+          text: t('star.cancelFlow'),
+          onclick: async () => {
+            stopStarPolling();
+            try { starState = await api('/api/star/cancel', { method: 'POST', body: {} }); } catch { /* keep */ }
+            if (starModal.isOpen()) renderStarModal();
+          },
+        }),
+      ]));
+      return;
+    }
+
+    // 非轮询状态：主 CTA 按是否有内存 token 分流，绝不强迫用户一进来就输码
+    if (s.canRecheck) {
+      starModal.body.appendChild(el('p', { class: 'ha-modal-sub', text: t('star.flowRuleRecheck') }));
+      if (s.phase === 'not-starred' || s.phase === 'checking') {
         starModal.body.appendChild(el('p', { class: 'ha-modal-status warn', text: t('star.notStarredAfterAuth') }));
+      } else if (s.phase === 'error' && s.error) {
+        starModal.body.appendChild(el('p', { class: 'ha-modal-status bad', text: `${t('star.errorPrefix')}${shortErr(s.error)}` }));
+      }
+      starModal.body.appendChild(el('div', { class: 'ha-btn-row' }, [
+        el('a', {
+          class: 'btn-ghost',
+          id: 'ha-star-open-repo-btn',
+          href: repoUrl,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: t('star.openRepo'),
+        }),
+        el('button', {
+          class: 'btn',
+          id: 'ha-star-recheck-btn',
+          type: 'button',
+          text: checkingStar ? t('star.checking') : t('star.recheckBtn'),
+          onclick: () => recheckStar(),
+        }),
+        el('button', {
+          class: 'btn-ghost',
+          id: 'ha-star-new-code-btn',
+          type: 'button',
+          text: t('star.newCode'),
+          onclick: () => startDeviceFlow(),
+        }),
+      ]));
+    } else {
+      starModal.body.appendChild(el('p', { class: 'ha-modal-sub', text: t('star.flowRule') }));
+      if (needAuthHint) {
+        starModal.body.appendChild(el('p', { class: 'ha-modal-status', text: t('star.authLost') }));
       } else if (s.phase === 'expired') {
         starModal.body.appendChild(el('p', { class: 'ha-modal-status bad', text: t('star.expired') }));
       } else if (s.phase === 'denied') {
@@ -283,83 +364,25 @@
       } else if (s.phase === 'error' && s.error) {
         starModal.body.appendChild(el('p', { class: 'ha-modal-status bad', text: `${t('star.errorPrefix')}${shortErr(s.error)}` }));
       }
-      if (startingDevice) {
-        starModal.body.appendChild(el('p', { class: 'ha-modal-status', text: t('star.requesting') }));
-      }
-      starModal.body.appendChild(el('p', { class: 'ha-modal-privacy', text: t('star.privacy') }));
-    }
-
-    const rightButtons = [];
-    if (!s.dismissed) {
-      rightButtons.push(el('button', {
-        class: 'btn-ghost',
-        type: 'button',
-        text: t('star.dismiss'),
-        onclick: async () => {
-          try { starState = await api('/api/star/dismiss', { method: 'POST', body: {} }); } catch { /* ignore */ }
-          stopStarPolling();
-          renderStarSettingsDesc();
-          starModal.close();
-        },
-      }));
-    } else {
-      rightButtons.push(el('button', {
-        class: 'btn-ghost',
-        type: 'button',
-        text: t('star.undismiss'),
-        onclick: async () => {
-          try {
-            starState = await api('/api/star/undismiss', { method: 'POST', body: {} });
-            renderStarSettingsDesc();
-            if (starModal.isOpen()) renderStarModal();
-          } catch { /* ignore */ }
-        },
-      }));
-    }
-
-    if (s.starred && !(s.device && s.device.active)) {
-      starModal.foot.appendChild(el('div', { class: 'ha-btn-row ha-btn-row-end' }, [
-        el('button', { class: 'btn-ghost', type: 'button', text: t('modal.close'), onclick: () => starModal.close() }),
-      ]));
-      return;
-    }
-
-    const repoRow = el('div', { class: 'ha-btn-row' }, [
-      el('a', { class: 'btn-ghost', href: REPO_URL, target: '_blank', rel: 'noopener noreferrer', text: t('star.openRepo') }),
-      el('button', {
-        class: 'btn-ghost',
-        type: 'button',
-        text: t('star.copyRepo'),
-        onclick: async (e) => {
-          const btn = e.currentTarget;
-          if (await copyText(REPO_URL)) flashButtonLabel(btn, t('action.copied'), () => { btn.textContent = t('star.copyRepo'); }, starTimers);
-        },
-      }),
-    ]);
-
-    const footRows = [];
-    if (!(s.device && s.device.active)) {
-      const isRetry = ['not-starred', 'expired', 'denied', 'error'].includes(s.phase);
-      footRows.push(el('div', { class: 'ha-btn-row' }, [
-        el('button', {
+      starModal.body.appendChild(el('div', { class: 'ha-btn-row' }, [
+        el('a', {
           class: 'btn',
+          id: 'ha-star-open-repo-btn',
+          href: repoUrl,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: t('star.openRepo'),
+        }),
+        el('button', {
+          class: 'btn-ghost',
+          id: 'ha-star-check-btn',
           type: 'button',
-          text: isRetry ? t('star.retryBtn') : t('star.deviceBtn'),
+          text: checkingStar ? t('star.checking') : t('star.checkBtn'),
           onclick: () => startDeviceFlow(),
         }),
       ]));
     }
-    footRows.push(repoRow);
-    starModal.foot.append(...footRows, el('div', { class: 'ha-btn-row ha-btn-row-between' }, [
-      el('span', {
-        class: 'ha-inline-muted',
-        text: s.dismissed ? t('star.dismissedNote') : '',
-      }),
-      el('div', { class: 'ha-btn-row' }, [
-        ...rightButtons,
-        el('button', { class: 'btn-ghost', type: 'button', text: t('star.closeLater'), onclick: () => starModal.close() }),
-      ]),
-    ]));
+    starModal.body.appendChild(el('p', { class: 'ha-modal-privacy', text: t('star.privacy') }));
   }
 
   function startStarPolling() {
@@ -394,6 +417,7 @@
     stopStarPolling();
     const seq = starSeq;
     startingDevice = true;
+    needAuthHint = false;
     if (starModal.isOpen()) renderStarModal();
     try {
       const next = await api('/api/star/device', { method: 'POST', body: { force: true } });
@@ -405,13 +429,41 @@
     } catch (err) {
       if (!starModal.isOpen() || seq !== starSeq) return;
       startingDevice = false;
-      starState = { ...(starState || {}), phase: 'error', error: shortErr(err) };
+      starState = { ...(starState || { starred: false }), phase: 'error', error: shortErr(err), device: { active: false } };
+      renderStarModal();
+    }
+  }
+
+  async function recheckStar() {
+    if (checkingStar) return;
+    checkingStar = true;
+    const seq = starSeq;
+    if (starModal.isOpen()) renderStarModal();
+    try {
+      const next = await api('/api/star/check', { method: 'POST', body: {} });
+      if (!starModal.isOpen() || seq !== starSeq) return;
+      checkingStar = false;
+      starState = next;
+      needAuthHint = Boolean(next.needAuth);
+      renderStarModal();
+      renderStarSettingsDesc();
+      if (next.starred) {
+        if (starAutoCloseTimer) clearTimeout(starAutoCloseTimer);
+        starAutoCloseTimer = setTimeout(() => {
+          if (starModal.isOpen()) starModal.close();
+        }, 1600);
+      }
+    } catch (err) {
+      if (!starModal.isOpen() || seq !== starSeq) return;
+      checkingStar = false;
+      starState = { ...(starState || { starred: false }), phase: 'error', error: shortErr(err), device: { active: false } };
       renderStarModal();
     }
   }
 
   async function openStarModal() {
     if (starAutoCloseTimer) { clearTimeout(starAutoCloseTimer); starAutoCloseTimer = null; }
+    needAuthHint = false;
     starModal.open();
     const seq = ++starSeq;
     try {
@@ -422,7 +474,7 @@
       if (data.device && data.device.active) startStarPolling();
     } catch (err) {
       if (!starModal.isOpen() || seq !== starSeq) return;
-      starState = { starred: false, dismissed: false, phase: 'error', error: shortErr(err), device: { active: false } };
+      starState = { starred: false, phase: 'error', error: shortErr(err), device: { active: false } };
       renderStarModal();
     }
   }
@@ -656,7 +708,7 @@
       const s = await api('/api/star');
       starState = s;
       renderStarSettingsDesc();
-      if (!s.starred && !s.dismissed && !sessionGet('ha-star-closed')) {
+      if (!s.starred && !sessionGet('ha-star-closed')) {
         openStarModal();
       }
     } catch { /* silent */ }

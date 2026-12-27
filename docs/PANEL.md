@@ -7,7 +7,7 @@ helm-a 面板通过官方 sidecar 暴露两个视图，均默认采用中性原�
 
 两个视图均支持右上角 `EN` / `中文` 语言切换，顶栏还挂有：
 
-- **`★` 按钮**：随时打开 Star 弹窗（未 Star 且未「不再提示」时，打开面板也会自动弹出一次，本次页面会话手动关过不再自动弹）。
+- **`★` 按钮**：随时手动打开 Star 弹窗。未确认 Star 前，打开面板会自动弹出（「稍后」/Esc/关闭只关本次页面会话，下次打开面板还会弹——弹窗**不提供「以后都不再自动弹」按钮**）。
 - **「有新版本 vX.Y.Z」小按钮**：仅当检查更新发现有更高正式版本时出现，点击打开更新弹窗。
 
 ## 精简视图（`/`）
@@ -50,7 +50,9 @@ helm-a 面板通过官方 sidecar 暴露两个视图，均默认采用中性原�
 - 独立 HTTP 兜底模式（无 `ANTIGRAVITY_SIDECAR_WEB_PORT` 时）强制校验随机 `X-Sidecar-Token`、`Origin`/`Sec-Fetch-Site`、`Content-Type: application/json` 与 1 MiB 请求体上限。
 - **Star 弹窗与设备授权安全**：
   - 只用 GitHub 官方 OAuth 设备流（零 scope），**不调用 `gh` CLI**，不读取 git 凭据。
-  - `access_token` 和 `device_code` 绝不写入磁盘；`device_code` 也不下发给浏览器；`access_token` 仅在授权成功后当场查一次 Star 即丢弃。
-  - 关闭弹窗（Escape、遮罩、`×`、`稍后`）或点「取消验证」都会立即停止后端设备流轮询并清空内存会话；「不再提示」写入 `~/.gemini/helm-a/star.json` 的 `dismissedAt`。
+  - `access_token` 和 `device_code` 绝不写入磁盘，`device_code` 不下发给浏览器；`access_token` 只在内存暂存供当次授权结果查询及用户手动点「再查一下」，关闭弹窗或超时立即销毁，绝不用于后台自动轮询。
+  - 关闭弹窗（Escape、遮罩、`×`、`稍后`）或点「取消验证」都会立即停止后端设备流轮询、销毁内存 token 并清空内存会话。
+  - **流程与主次按钮**：文案直白说明「点一颗就不弹，不点下次还提醒」。主按钮「去 GitHub 点 Star」打开仓库页，次按钮「查一下 Star 没有」首次点击才取一次性验证码。若授权后查到还没 Star（404），不写 `star.json`，token 仅在内存保留最多 10 分钟，用户去点完 Star 回来点「我点好 Star 了，再查一下」直接复用内存 token（不重输码、无后台自动轮询）；关窗/取消/查到 Star/超时/token 失效任一发生立即销毁内存 token。
+  - **无永久免打扰按钮**：不提供「不再提示 / 不再自动弹」，后端也无对应 dismiss 接口（直调 404）；想让它不再自动弹，只有走设备码验证确认已 Star（`starred: true`）。
 - **检查更新缓存与忽略**：缓存位于 `~/.gemini/helm-a/update-cache.json`（6 小时 TTL）；「忽略此版本」只忽略该版本，后续有更高版本会再次提示；更新弹窗只展示要点并提供复制安装命令与打开发布页，不会自动执行安装或覆盖插件。
 - 面板状态读取（`GET /api/state`）严格只读，不会写入备份文件；`POST /api/settings` 中修改 `inject` 才会触发 doctrine 文件同步。

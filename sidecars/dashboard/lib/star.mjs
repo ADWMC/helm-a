@@ -1,11 +1,14 @@
 // helm-a Star 弹窗后端：仅使用 GitHub 官方 OAuth 设备流（零 scope），不调用 gh CLI、不读 git 凭据。
 //
-// 隐私与状态约束：
-// - 一次性：stateFile（默认 ~/.gemini/helm-a/star.json）只写 { starred, checkedAt, dismissedAt, login }；
-//   绝不把 access_token、device_code 写进磁盘，也绝不把 device_code 返回给前端。
-// - access_token 只在授权成功后的单次 Star 查询（及可选 login 读取）中使用，用完立刻随局部变量释放，
-//   不保留在实例字段里、不拿它后台挂着轮询。
-// - 取消 / 关闭弹窗 / 不再提示 都会立刻中断后台设备流轮询并清空内存会话。
+// 规则与隐私约束：
+// - 不提供「以后都不再自动弹」：只有验证确认 starred:true 后不再自动弹出；「稍后」只记前端 sessionStorage。
+// - star.json（默认 ~/.gemini/helm-a/star.json）只在确认 Star 后写 { starred:true, checkedAt, login? }；
+//   绝不写 token、device_code 或任何永久豁免标记；未确认 Star 时不写 star.json。
+// - device_code 只在内存且绝不返回给前端。
+// - access_token 在设备流授权成功后仅暂存于本进程内存（最长 tokenGraceMs，默认 10 分钟），绝不写盘、
+//   绝不拿它在后台自动轮询；只在授权刚完成时查一次，或用户主动点「查一下 Star 没有」时查。
+//   关闭弹窗 / 取消验证（cancel()）、验证成功、超时、token 失效（401/403）任一发生立即销毁 token。
+// - 弹窗关闭后前端会调用 cancel() 销毁 token；因此重开弹窗若 token 已销毁，「再查一下」会走重新获取验证码。
 
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -16,6 +19,7 @@ const REPO = 'ADWMC/helm-a';
 const CLIENT_ID = 'Ov23linoH9hBeUmTRaX5';
 const GH = 'https://github.com';
 const API = 'https://api.github.com';
+const DEFAULT_TOKEN_GRACE_MS = 10 * 60 * 1000;
 const JSON_HEADERS = { accept: 'application/json', 'content-type': 'application/json' };
 
 function writeJsonAtomic(file, obj) {
@@ -88,6 +92,7 @@ async function checkStarredWithToken(request, accessToken, proxy) {
   if (response.status === 204) return { starred: true };
   if (response.status === 404) return { starred: false };
   const error = new Error(`Star 查询 HTTP ${response.status}`);
+  error.httpStatus = response.status;
   error.retryAfterMs = retryAfterSeconds(response.headers, 60) * 1000;
   throw error;
 }
@@ -109,14 +114,25 @@ async function fetchLoginWithToken(request, accessToken, proxy) {
 }
 
 /**
- * @param {{stateFile: string, proxy?: string, getProxy?: () => string, request?: Function, minIntervalMs?: number}} options
+ * @param {{stateFile: string, proxy?: string, getProxy?: () => string, request?: Function, pollIntervalMs?: number, tokenGraceMs?: number}} options
  */
-export function createStarGate({ stateFile, proxy, getProxy, request = requestText, pollIntervalMs }) {
-  let session = null; // 仅内存：含 deviceCode，绝不整体暴露
+export function createStarGate({ stateFile, proxy, getProxy, request = requestText, pollIntervalMs, tokenGraceMs = DEFAULT_TOKEN_GRACE_MS }) {
+  let session = null; // { deviceCode, userCode, verificationUri, expiresAt, intervalMs }，仅内存
+  let tokenHold = null; // { accessToken, expiresAt, timer }，仅内存，不写盘、不后台轮询
   let phase = 'idle';
   let lastError;
   let generation = 0;
   let wakeSleep = null;
+
+  function tokenAvailable() {
+    if (tokenHold && tokenHold.expiresAt <= Date.now()) clearToken();
+    return tokenHold !== null;
+  }
+
+  function clearToken() {
+    if (tokenHold && tokenHold.timer) clearTimeout(tokenHold.timer);
+    tokenHold = null;
+  }
 
   function clearSession() {
     session = null;
@@ -125,6 +141,16 @@ export function createStarGate({ stateFile, proxy, getProxy, request = requestTe
       wakeSleep = null;
       wake();
     }
+  }
+
+  function holdToken(accessToken, myGeneration) {
+    clearToken();
+    const timer = setTimeout(() => {
+      clearToken();
+    }, tokenGraceMs);
+    timer.unref?.();
+    tokenHold = { accessToken, expiresAt: Date.now() + tokenGraceMs, timer };
+    void myGeneration;
   }
 
   function interruptibleSleep(ms, myGeneration) {
@@ -146,13 +172,14 @@ export function createStarGate({ stateFile, proxy, getProxy, request = requestTe
   function status() {
     const s = readJson(stateFile, {});
     const starred = s.starred === true;
-    const dismissed = typeof s.dismissedAt === 'string';
+    if (tokenHold) tokenAvailable();
+    const canRecheck = tokenHold !== null && !starred;
     let shownPhase = phase;
     if (shownPhase === 'idle' && starred) shownPhase = 'starred';
     return {
       starred,
-      dismissed,
       phase: shownPhase,
+      canRecheck,
       login: typeof s.login === 'string' ? s.login : undefined,
       checkedAt: typeof s.checkedAt === 'string' ? s.checkedAt : undefined,
       repo: REPO,
@@ -169,89 +196,99 @@ export function createStarGate({ stateFile, proxy, getProxy, request = requestTe
     };
   }
 
-  async function pollLoop(myGeneration, proxyValue, sessionRef) {
+  async function performStarCheck(myGeneration, proxyValue) {
+    if (!tokenHold || myGeneration !== generation) return status();
+    const tokenValue = tokenHold.accessToken;
+    phase = 'checking';
+    lastError = undefined;
     try {
-      const overrideMs = Number.isFinite(pollIntervalMs) && pollIntervalMs > 0 ? pollIntervalMs : null;
-      let intervalMs = overrideMs ?? Math.max(5000, sessionRef.intervalMs);
-      let tokenResult = null;
-      while (Date.now() < sessionRef.expiresAt) {
-        if (myGeneration !== generation) return;
-        await interruptibleSleep(intervalMs, myGeneration);
-        if (myGeneration !== generation) return;
-
-        const poll = await pollForToken(request, sessionRef.deviceCode, proxyValue);
-        if (myGeneration !== generation) return;
-
-        if (poll.kind === 'ok') {
-          tokenResult = poll.accessToken;
-          break;
-        }
-        if (poll.kind === 'expired') {
-          phase = 'expired';
-          lastError = 'expired';
-          return;
-        }
-        if (poll.kind === 'denied') {
-          phase = 'denied';
-          lastError = 'denied';
-          return;
-        }
-        if (poll.kind === 'slow-down' && overrideMs === null) intervalMs += 5000;
-      }
-
-      if (!tokenResult) {
-        phase = 'expired';
-        lastError = 'expired';
-        return;
-      }
-
-      // tokenResult 仅存在于这个局部作用域；查询完立即随函数返回释放，绝不写盘。
-      const accessToken = tokenResult;
-      tokenResult = null;
-      const result = await checkStarredWithToken(request, accessToken, proxyValue);
-      if (myGeneration !== generation) return;
+      const result = await checkStarredWithToken(request, tokenValue, proxyValue);
+      if (myGeneration !== generation) return status();
       if (result.starred) {
-        const login = await fetchLoginWithToken(request, accessToken, proxyValue);
-        if (myGeneration !== generation) return;
+        const login = await fetchLoginWithToken(request, tokenValue, proxyValue);
+        if (myGeneration !== generation) return status();
+        clearToken(); // 已确认 Star，立即销毁 token
         writeJsonAtomic(stateFile, {
           starred: true,
           checkedAt: new Date().toISOString(),
           ...(login ? { login } : {}),
         });
         phase = 'starred';
+        lastError = undefined;
       } else {
-        const prev = readJson(stateFile, {});
-        writeJsonAtomic(stateFile, {
-          ...prev,
-          starred: false,
-          checkedAt: new Date().toISOString(),
-        });
+        // 404：token 仅保留在内存供用户点「再查一下」（不写 star.json，不后台轮询）。
+        session = null;
         phase = 'not-starred';
+        lastError = undefined;
       }
-      lastError = undefined;
     } catch (error) {
-      if (myGeneration !== generation) return;
-      phase = 'error';
-      lastError = String(error?.message || error);
+      if (myGeneration !== generation) return status();
+      session = null;
+      if (error.httpStatus === 401 || error.httpStatus === 403) {
+        clearToken(); // token 无效或权限不足，清掉并提示重拿码
+        phase = 'expired';
+        lastError = 'token-invalid';
+      } else {
+        phase = 'error';
+        lastError = String(error?.message || error);
+      }
     } finally {
       if (myGeneration === generation) {
         session = null;
         wakeSleep = null;
       }
     }
+    return status();
+  }
+
+  async function pollLoop(myGeneration, proxyValue, sessionRef) {
+    const overrideMs = Number.isFinite(pollIntervalMs) && pollIntervalMs > 0 ? pollIntervalMs : null;
+    let intervalMs = overrideMs ?? Math.max(5000, sessionRef.intervalMs);
+    while (Date.now() < sessionRef.expiresAt) {
+      if (myGeneration !== generation) return;
+      await interruptibleSleep(intervalMs, myGeneration);
+      if (myGeneration !== generation) return;
+
+      const poll = await pollForToken(request, sessionRef.deviceCode, proxyValue);
+      if (myGeneration !== generation) return;
+
+      if (poll.kind === 'ok') {
+        holdToken(poll.accessToken, myGeneration);
+        session = null;
+        await performStarCheck(myGeneration, proxyValue);
+        return;
+      }
+      if (poll.kind === 'expired') {
+        session = null;
+        phase = 'expired';
+        lastError = 'expired';
+        return;
+      }
+      if (poll.kind === 'denied') {
+        session = null;
+        phase = 'denied';
+        lastError = 'denied';
+        return;
+      }
+      if (poll.kind === 'slow-down' && overrideMs === null) intervalMs += 5000;
+    }
+    if (myGeneration !== generation) return;
+    session = null;
+    phase = 'expired';
+    lastError = 'expired';
   }
 
   return {
     status,
     async startDevice({ force = false } = {}) {
       const s = readJson(stateFile, {});
-      const alreadyDone = s.starred === true || typeof s.dismissedAt === 'string';
-      if (session && !alreadyDone) return status();
-      if (alreadyDone && !force) return status();
+      if (s.starred === true && !force) return status();
+      if (session !== null) return status(); // 设备码轮询进行中，幂等不重复开码
 
       generation += 1;
       const myGeneration = generation;
       clearSession();
+      clearToken(); // 重新拿码时旧 token 立即作废
       lastError = undefined;
       phase = 'starting';
       const proxyValue = (getProxy ? getProxy() : proxy) || undefined;
@@ -275,27 +312,26 @@ export function createStarGate({ stateFile, proxy, getProxy, request = requestTe
       });
       return status();
     },
+    /** 用户主动点「查一下 Star 没有 / 再查一下」：复用内存 token，无 token 时返回 needAuth:true。 */
+    async recheck() {
+      if (readJson(stateFile, {}).starred === true) return status();
+      if (session || phase === 'checking') return status();
+      if (!tokenAvailable()) {
+        clearToken();
+        lastError = undefined;
+        phase = 'idle';
+        return { ...status(), needAuth: true };
+      }
+      const myGeneration = generation;
+      const proxyValue = (getProxy ? getProxy() : proxy) || undefined;
+      return await performStarCheck(myGeneration, proxyValue);
+    },
     cancel() {
       generation += 1;
       clearSession();
+      clearToken();
       lastError = undefined;
-      if (phase !== 'starred' && readJson(stateFile, {}).starred !== true) phase = 'cancelled';
-      else phase = 'starred';
-      return status();
-    },
-    dismiss() {
-      generation += 1;
-      clearSession();
-      const s = readJson(stateFile, {});
-      writeJsonAtomic(stateFile, { ...s, dismissedAt: new Date().toISOString() });
-      lastError = undefined;
-      return status();
-    },
-    resetDismiss() {
-      const s = readJson(stateFile, {});
-      const next = { ...s };
-      delete next.dismissedAt;
-      writeJsonAtomic(stateFile, next);
+      phase = readJson(stateFile, {}).starred === true ? 'starred' : 'cancelled';
       return status();
     },
   };

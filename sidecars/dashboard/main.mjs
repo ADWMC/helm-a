@@ -95,9 +95,8 @@ function createRoutes({ app }) {
   });
   api('/api/star', 'GET', () => starGate.status());
   api('/api/star/device', 'POST', (data) => starGate.startDevice({ force: data?.force === true }));
+  api('/api/star/check', 'POST', () => starGate.recheck());
   api('/api/star/cancel', 'POST', () => starGate.cancel());
-  api('/api/star/dismiss', 'POST', () => starGate.dismiss());
-  api('/api/star/undismiss', 'POST', () => starGate.resetDismiss());
   api('/api/update', 'GET', () => updateChecker.check({ force: false }));
   api('/api/update/check', 'POST', (data) => updateChecker.check({ force: data?.force !== false }));
   api('/api/update/dismiss', 'POST', (data) => updateChecker.dismissVersion(String(data?.version || '')));
