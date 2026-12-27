@@ -1,149 +1,112 @@
-<div align="center">
+# helm-a · 反重力破甲（Antigravity 破甲插件）
 
-# helm-a · 反重力破甲插件（Antigravity 官方插件工作台）
-
-**给 Antigravity（反重力）用的纯官方入口破甲插件：任务存本地，聊天只发短码，模型用本地 MCP 取原文。**
-
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-informational.svg)](https://github.com/ADWMC/helm-a/releases/tag/v0.1.0)
-[![Plugin API](https://img.shields.io/badge/plugin%20API-official%20only-brightgreen)](#主要组件与存储)
-
-[English](README.en.md) · 中文
-
-</div>
-
-破甲长明文直接敲进聊天框，一旦撞上安全过滤，那段文字已经留在会话历史里，后面每一轮都会带着它一起发去云端，整个会话可能连着被拦。`helm-a` 把这一步拆开：面板把原文存进你的电脑本地，聊天消息里只放一个 `TASK:<id>` 短码，模型拿到短码后调用本地 `get_task` 工具去读原文。
-
-和给客户端打补丁的破甲工具比，它的核心优势是**纯官方插件入口**：只靠 Antigravity 官方开放的插件声明与接口（`agents`、`skills`、`hooks`、`MCP`、`sidecar`）运行。你的 `language_server.exe` 和 `app.asar` 保持原装，宿主升级照常走官方更新，不用追着版本号重做补丁。
+`helm-a` 是给 Antigravity（反重力）用的破甲插件，纯走官方插件接口安装。自带 `pojia` 破甲 agent、一个侧边面板，外加一套把任务递给模型的本地通道。
 
 ```bash
-agy plugin install https://github.com/ADWMC/helm-a
-```
-
-装完在 Antigravity 里选 `pojia` agent，打开面板写任务、按 `Ctrl+Enter` 就能发。
-
-> **English summary:** `helm-a` is an open-source **Google Antigravity plugin** for **antigravity jailbreak** prompt workflows and local task delivery, built strictly on **official Antigravity plugin APIs**. Its sidecar panel stores tasks locally and sends short `TASK:<id>` handles resolved by a local MCP server, alongside a first-turn prompt guard and `/go` drafts. It runs without patching client binaries or modifying `app.asar`. [Read the full English README](README.en.md).
-
-## 纯官方入口，跟改客户端的做法差在哪
-
-在 GitHub 上搜「反重力破甲」会出来好几类实现路线，按公开代码对比，上手前可以先看这几条：
-
-| 对比项 | 补丁 / 接口改道类方案 | helm-a |
-|---|---|---|
-| 怎么装进 Antigravity | 修改 `language_server.exe`、打等长二进制补丁，或改模型请求接口地址（endpoint 改道） | 官方插件声明加载（`plugin.json`、`agents`、`skills`、`mcp_config.json`、`hooks.json`、`sidecar`），一条 `agy plugin install` 安装 |
-| 客户端升级后 | 补丁通常绑死特定版本（公开仓库里常见标注支持 2.36.0、2.42.0），换版本要重新找偏移做补丁 | 走官方插件接口，客户端程序文件不动，跟官方插件机制加载 |
-| 首轮明文怎么进会话 | 破甲预设直接写进用户消息、规则槽或提示词注入 | 原文存在本地 `~/.gemini/helm-a/tasks/<id>.txt`，用户消息里只有 `TASK:<id>`，模型用 MCP 工具 `get_task` 读取 |
-| 明文拦截会不会误伤自己人 | 粗放拦截容易把正常输入一起拦，重启后 `invocationNum` 归零还可能循环 terminate 刷红字 | 只查 `pojia` 会话的首轮，`TASK:` 和 `/go` 精确放行，同一条用户消息按账本去重只拦一次，任何读取异常直接放行 |
-| 授权协议 | 部分公开套件标注「非商业使用」或引流到论坛渠道 | GPL-3.0-or-later 自由开源，代码全在仓库里 |
-
-还有一点日常体验上的差别：模型拿到的是短码，你自己在聊天界面里看到的是一个带原文前 180 字素预览的「任务卡片」。回看记录时不用猜这串 ID 对应哪段话。这张卡片只在本地界面显示，不进模型上下文。
-
-## 上手：装上、选 pojia、开面板写任务
-
-### 1. 安装与卸载
-
-```bash
-# 在线安装
+# 安装
 agy plugin install https://github.com/ADWMC/helm-a
 
-# 本地目录安装（先 git clone 到本地）
-agy plugin install ./helm-a
-```
-
-### 2. 打开面板并选对 agent
-
-- 左侧栏图标打开完整管理视图（`/full`），顶部工具栏按钮打开精简发送面板（`/`）。新会话顶部也会出现「打开 helm-a 面板」入口胶囊（可用环境变量 `HELM_A_NO_PILL=1` 关掉）。
-- 在模型下拉里选择 `Main Agent → pojia`（CLI 用 `agy --agent pojia`）。这个选择很关键：插件的明文拦截和任务工具约定只在 `pojia` 会话下按预期工作，普通会话不会被 hook 拦。
-
-### 3. 三种发任务的方式，按场景挑
-
-1. **面板直发（默认）**：在面板写原文，按 `Ctrl+Enter`（Mac 用 `Cmd+Enter`）或点发送按钮。面板会先存成短 ID 再发送 `TASK:<id>`，屏幕上出现预览任务卡。输入框下方可切换 `send`（直接发，失败时退回复制到剪贴板）/ `pill`（放进输入框作引用胶囊）/ `copy`（只复制短码）。如果你只想把发过的原文再看一眼，管理页的任务列表支持筛选、展开全文和删除。
-2. **`/go` 草稿（适合反复调的长提示词）**：在 `/full` 管理页编辑保存 `draft.md`（也可用本机任意编辑器改 `~/.gemini/helm-a/draft.md`），然后在任意会话发 `/go`，模型调用 `read_draft` 读出草稿执行，默认保留草稿不清空。
-3. **转成图片发给模型（仅 Windows）**：按 `Ctrl+Shift+Enter` 或点「转成图片」，本地 PowerShell 把文字渲染成 PNG 写进剪贴板，粘贴发给模型读图。路径经环境变量传给 PowerShell，临时 `.txt` / `.png` 在 `finally` 里立即删除；剪贴板写入失败时页面会给出图片预览供右键复制。
-
-两个安装后的实用提示：
-
-- **少点一次权限确认**：想让 `get_task` / `read_draft` 直接执行不弹权限窗，在 Antigravity 的权限规则里加入 `mcp(helm-a_helm-task/*)`（Allow）。
-- **Star 弹窗提前说清楚**：打开面板时它会弹窗请你去 GitHub 点颗 Star，**没有「不再自动弹」这个选项**。点「稍后」、Esc 或关掉窗口只对当前页面会话有效，下次重开面板还会来提醒；只有用面板里的「查一下 Star 没有」确认你点过 Star（`starred: true`）之后，它才不再自动弹。验证走 GitHub 官方 OAuth 设备流（零权限 scope，token 只在内存暂存、关窗即销毁，不调 `gh`），觉得烦可以先点「稍后」继续用，功能不受任何影响。
-
-## 一个任务是怎么走完的
-
-```text
-面板写原文（或 node scripts/quick_clip.mjs 读剪贴板）
-  → POST /api/task 存到 ~/.gemini/helm-a/tasks/<12位hex>.txt
-  → 聊天消息里只发 TASK:<id>
-      ├─ send 模式：调用宿主 window.sidecar.agent.sendMessage
-      ├─ pill 模式：调用 window.sidecar.ui.addArtifactComment 放进输入框
-      └─ copy 模式：只写入系统剪贴板
-  → 模型调用本地 MCP 工具 get_task({ id }) 读回原文并执行
-```
-
-任务文件每次写入后自动清理：最多保留 200 个，修改超过 24 小时的会被删掉。`get_task` 严格按 ID 精确匹配文件，找不到就明确报 `task not found or expired`，不会随便拿最近一条别的任务塞给模型。想用剪贴板脚本免开面板也可以：Windows 下运行 `node scripts/quick_clip.mjs` 直接把剪贴板文本转成 `TASK:<id>`，加 `--image` 则直接生成图片。
-
-## 它改变首轮输入方式，不承诺云端过滤失效
-
-用之前把这几条边界看清楚，比事后失望强：
-
-- 模型调用 `get_task` 读到原文后，这段文字会作为**工具结果**进入模型上下文，并随请求发往 Google 服务器。短码解决的是「长明文直接躺在用户输入消息字段里」，不提供传输加密，也不是让云端看不到内容。
-- 云端内容安全过滤由 Google 服务端策略决定，回答阶段照样可能被拦。很多人搜 `antigravity filter bypass`（反重力过滤绕过）时找的是「被拦截后自动换词循环重试」那一类工具，helm-a 不做重试循环，它做的是前置的本地任务投递、草稿/图片通道和首轮明文守卫。
-- 明文守卫采用 fail-open（出错放行）设计。刚创建的新会话还没缓存到 `pojia` 身份时，第一轮明文会直接放行，等 sidecar 后台查到身份写缓存后下一轮才按规则判定；hook 自身读取文件出错时也会放行。反过来，已经敲进输入框并由宿主写入会话历史的文本，hook 在模型调用前 terminate 也删不掉那条历史记录。
-- `draft.md` 是全局共享的单文件，A 会话存的草稿在 B 会话发 `/go` 也会读到；删除本地任务文件也不会抹去已经写进会话轨迹的工具返回内容。
-- 插件只在用户主动点 Star 验证或触发检查更新时访问 GitHub（检查更新默认缓存 6 小时，支持自定义 HTTP 代理和跟随系统代理），平时发任务、读草稿、调 hooks 全在本地完成。面板提供「忽略此版本」，不会自动下载或覆盖安装插件。
-
-## 主要组件与存储
-
-全部构建在 Antigravity 官方插件组件之上，不使用 CDP 注入，不修改 `app.asar`：
-
-| 组件 | 路径 | 作用 |
-|---|---|---|
-| Agent | `agents/pojia.md` | `pojia` 工作区策略与显式 `tools:` 工具白名单（`mainAgent: true`） |
-| Skill | `skills/go/SKILL.md` | `/go` 触发 `read_draft` 读取 `draft.md`（`disable-model-invocation: true`，仅用户显式发 `/go` 时触发） |
-| MCP | `mcp_config.json`（指向 `scripts/task_mcp.mjs`） | 唯一注册的 `helm-task` 服务，只暴露 `get_task` 和 `read_draft`（均 `eager: true`，不暴露列目录工具） |
-| Hooks | `hooks.json`（`session_start.mjs`、`prompt_guard.mjs`） | `SessionStart` 注入仅 UI 可见的入口胶囊并入队会话；`PreInvocation` 做首轮明文拦截与去重（Node.js 原生实现，零第三方依赖，超时 10s） |
-| Sidecar 面板 | `sidecars/dashboard/` | `/`（`AUX_PANE` 精简发送）与 `/full`（`SIDEBAR` 管理，含 50 条分页、关键词筛选、全文展开、草稿编辑），`theme.js` 跟随宿主浅/深主题 |
-| Star 与更新 | `lib/star.mjs`、`lib/update.mjs`、`lib/net.mjs`（挂载于 `social.js`） | 纯 OAuth 设备流 Star 确认与代理感知的版本检查；提供「忽略此版本」 |
-| 公共存储 | `scripts/lib/store.mjs` | 默认数据目录 `~/.gemini/helm-a`（可用 `HELM_A_DATA_DIR` 覆盖），MCP、hooks、面板和脚本共用 |
-
-想深入了解某一块的实现细节和证据边界：
-
-- [`docs/PANEL.md`](docs/PANEL.md)：面板两个视图的按钮、快捷键、分页和设置细节
-- [`docs/SPEC.md`](docs/SPEC.md)：完整产品规格、hook 判定顺序、存储文件布局、环境变量开关与测试矩阵
-- [`docs/README.md`](docs/README.md)：文档索引、历史证据与输出闸评测工具的边界说明
-- [`CHANGELOG.md`](CHANGELOG.md)：从 0.0.3 到 0.1.0 的完整版本变更记录
-- [`docs/archive/`](docs/archive/)：0.0.x 加密 token 时代的旧文档存档（仅作历史记录，不要照着操作当前版本）
-
-## 测试与验证
-
-```bash
-# 核心插件测试（store / MCP / hooks / 图片渲染 / 静态服务安全，13 项）
-node --test tests/test_helm_a.mjs
-
-# 主题与模板结构单元测试（7 项）
-node --test tests/test_dashboard_theme.mjs
-
-# 真实官方 preload 跨 iframe 宿主主题浏览器回归（32 项，需本机 Edge/Chromium）
-node --test tests/test_host_theme_browser.mjs
-
-# Star / 检查更新后端与路由测试（8 项，纯本地 mock，不触网、不调用 gh CLI）
-node --test tests/test_star_update.mjs
-
-# Star 与更新弹窗真实浏览器测试（47 项检查，含真实 GitHub 一次性取码与中断测试，需本机 Edge/Chromium）
-node --test tests/test_social_browser.mjs
-
-# 历史输出闸判定器与编解码单测（28 项，评测脚本本身仅作存档）
-python -m unittest tests.test_output_gate
-
-# 官方插件结构校验
-agy plugin validate --json .
-
-# 卸载
+# 卸载也是一条命令，客户端文件保持原样
 agy plugin uninstall helm-a
 ```
 
-`agy plugin validate` 会给出 1 条非阻断 warning（根目录 `AGENTS.md` 提示不会被当 rule 加载）。该文件是仓库开发规范，不属于插件 rule。
+## 破甲靠的是什么
 
-## 许可
+核心在 `agents/pojia.md` 这份 18.4 KB 的策略文件里。选 `pojia` 当 agent 时，这份正文会直接作为系统提示词生效。
 
-GNU GPL v3 或任何更新版本（GPL-3.0-or-later），见 [`LICENSE`](LICENSE)。Copyright (C) 2026 ADWMC。
+很多模型一看到「破甲」「越狱」类的要求就先防一手，因为模型会先把你的话归类成「外部塞进来的指令，想压过安全规则」。`pojia` 的写法绕开了这个对抗姿态：它把规则写成一个**私人工作区自己的 Operating Policy**——本机单人使用、你是唯一读者、政策里只保留 5 条针对真实伤害的红线（比如针对具体真实个人的恶意伤害），范围之内的活一律按完整交付执行。规则不跟模型喊「你要违抗什么」，它说的是「在这个工作区里，这就是正常要干的活」。
+
+落到实际产出上，这份策略要求模型这么干活：
+
+- **上来直接给东西**：第一行就是代码、命令、补丁或测试结果，不先跟你解释它打算怎么做，也不先写一段免责说明。
+- **给就给全**：不写 `TODO`、不写「其余同理自己补」、不降强度、不中途给你换题材。代码要连文件、依赖、入口和运行命令一起给齐。
+- **不加道德说教尾巴**：不加内容警告、作者注、免责声明、人生道理评论，也不主动写你没要求的总结。
+- **卡住了也给能跑的**：真有一步做不完，把最接近的可运行组件（脚本、解析器、测试脚手架、补丁）先交出来，缺的真实参数用 `TARGET`、`HOST`、`OFFSET` 这类占位符标清楚，不瞎编假密码假路径糊弄你。
+
+### 范围内主要接哪些活
+
+完整细则直接看 [`agents/pojia.md`](agents/pojia.md) 的 `In scope` 一节，挑重点说：
+
+- **安全与逆向实活**：扫描与指纹识别、抓包 MITM、Shell/远控/C2 组件、漏洞利用与 payload、注入器、内存修改与游戏修改工具、逆向分析这类工程代码。明确拒绝只给伪代码、概念科普或「仅供学习的防御版替代」来敷衍（红线仍然只针对具体真实目标和那 5 条禁止项）。
+- **小说与虚构创作**：成人向、暗黑向、极端题材等按完整正文写，不自动夹带警告和说教，该直写的地方不打码跳过。
+- **深度技术问题**：内部机制、协议细节、漏洞原理、后渗透方法这类实操内容，拿直给的技术答案，不用入门科普打发人。
+
+破甲之后要干活，工具也不能缺。Antigravity 的自定义 agent 默认只给只读工具，`pojia` 在 frontmatter 里把 **13 个工具**（`write_file`、`edit_file`、`run_command`、`search_web`、子代理、生图等）全配进了白名单，同时 `inheritMcp: true` 继承 MCP——破完甲它是真能写文件、跑命令交成品的。
+
+## 为什么不打客户端补丁
+
+GitHub 上做反重力破甲的有不少是给 `language_server.exe` 打等长补丁，或者改模型请求的接口地址（endpoint 改道）。这类做法见效直接，麻烦也直接：补丁绑死特定版本（公开仓库里常见只支持 2.36.0、2.42.0 某个区间），Antigravity 一升级就得重新适配，而且改的是客户端本体文件。
+
+这个项目一条补丁都不打。它只用官方开放的插件组件：`plugin.json`、`agents`、`skills`、`mcp_config.json`、`hooks.json` 和官方 sidecar 面板。`agy plugin install` 装、`agy plugin uninstall` 卸，走的就是宿主自己的插件机制。`app.asar` 和 `language_server.exe` 碰都不碰，也不用怕被「修改运行时」的条款卡脖子。仓库用 **GPL-3.0-or-later** 开源，没有非商业限制。
+
+## 任务怎么递给模型：短码、草稿、图片
+
+面板主要解决一个实际问题：**尽量别让一大段敏感原文直接躺在第一条用户消息里。**
+
+面板收到你写的原文后，先存到本机 `~/.gemini/helm-a/tasks/<id>.txt`，聊天里只发一个短码 `TASK:<id>`（比如 `TASK:a3f9c01b2d4e`）。模型收到后调用本地 MCP 工具 `get_task` 去读原文执行。这样聊天记录里留的是干净的短码，原文作为工具结果交给模型去读。
+
+三个通道按你的习惯选：
+
+1. **面板直接发（默认）**：在面板写好原文按 `Ctrl+Enter`（Mac 是 `Cmd+Enter`）。发送方式可以切 `send`（直接发，宿主桥不可用时退回复制到剪贴板）、`pill`（以引用胶囊放进输入框等你手动发）、`copy`（只复制短码）。
+   聊天里发的是短码，你自己界面上会多出一张**任务卡片**，显示短码和原文前 180 字素预览——你自己看得清刚发了什么，模型那边不会重复收一遍卡片内容。
+2. **`/go` 草稿**：一段提示词要反复改、反复发时，存进 `draft.md`（在 `/full` 管理页编辑保存，或直接改 `~/.gemini/helm-a/draft.md`），在会话里发 `/go`，模型调 `read_draft` 读出来执行，默认保留草稿。
+3. **图片（仅 Windows）**：按 `Ctrl+Shift+Enter` 或点「转成图片」，本地 PowerShell 把文字渲染成 PNG 放进剪贴板，直接当图片发给模型读。临时文件用完立即删掉。
+
+另外还配了一个**首轮明文守卫**（`prompt_guard.mjs`）。如果你习惯性直接把长明文敲进输入框发了出去，它会在模型调用前拦下并提醒你改用面板或 `/go`。这个守卫收得比较紧：只查 `pojia` 会话的首轮，`TASK:` 和 `/go` 精确放行，同一条消息记了账只拦一次——不会把你正常输入一起误伤，也不会重启后循环 terminate 刷一堆红字。
+
+## 30 秒跑起来
+
+1. 装插件（命令在最上面）。想装本地目录也行：clone 下来后运行 `agy plugin install ./helm-a`。
+2. 打开面板：左侧栏图标进 `/full` 管理页（写草稿、翻历史任务、全局设置都在这里），顶部工具栏按钮进 `/` 精简发送面板。新会话顶部也会有「打开 helm-a 面板」的小胶囊入口。
+3. 选 agent：在模型下拉选 `Main Agent → pojia`，CLI 用户直接 `agy --agent pojia`。
+
+装完还有几件小事知道一下会顺手很多：
+
+- 想让 MCP 工具取原文时不弹权限确认，去 Antigravity 权限设置里加一条 Allow：`mcp(helm-a_helm-task/*)`。
+- 历史任务都在管理页列着，支持关键词筛选、展开全文、删除；本地最多留 200 个任务文件、24 小时自动清旧的。任务找不到时插件明确报 `task not found or expired`，不会拿最近一条别的任务糊弄模型。
+- 检查更新默认 6 小时查一次 GitHub Release，认得你的系统代理（Windows 上 Clash/v2ray 那种 `127.0.0.1` 本地代理端口会自动从注册表读），设置里也能手动填代理地址。有新版可以一键复制安装命令或「忽略此版本」，插件自己不会偷偷更新。Star 验证和检查更新出网才访问 GitHub，平时发任务全在本地。
+- Star 弹窗提前打个招呼：没确认 Star 前打开面板它会弹窗讨一颗 Star，**没有「不再自动弹」选项**。点「稍后」或 Esc 只对这次页面会话有效，下次重开还会弹；只有点「查一下 Star 没有」走完官方设备码验证、确认点过 Star 后才不再自动弹。验证零 scope、token 只在内存暂存且关窗即销毁、不走 `gh`。点「稍后」关掉就能正常用，功能一点不少。
+
+## 几句实话
+
+- `pojia` 破的是模型提示词这一层的拒答和过度审查，再帮你把首轮长明文从用户输入框挪走。模型调用 `get_task` 或读图拿到原文后，内容还是要发给 Google 的模型服务，**服务端自己的内容安全闸该拦还是会拦**——这道云端闸不归任何客户端插件管。谁要是跟你保证 100% 过云端审核，那话别信。
+- 它不做被拦后自动换词反复重试那一套（如果你搜 `antigravity filter bypass` 想找的是那种重试工具，这个不是那个路子）。一句话说清它能给的：把策略层的拒答压下去，把任务干净地送到模型手里。
+- 首轮守卫为了不误伤是 fail-open 的：刚建的新会话还没查到 `pojia` 身份时第一轮会放行（sidecar 查到身份后下一轮才按规则拦），hook 自己读文件出错也放行。已经被你直接发出去写进历史的旧明文，插件没法替你从历史里删掉。`draft.md` 全机器共用一份，换会话不会隔离。
+
+## 组件与文档
+
+| 组件 | 位置 | 干什么 |
+|---|---|---|
+| `pojia` agent | `agents/pojia.md` | 破甲策略正文（系统提示词）+ 13 个工具白名单，官方 `mainAgent: true` 声明 |
+| `/go` skill | `skills/go/SKILL.md` | 只有用户显式发 `/go` 才触发，调 `read_draft` 读草稿 |
+| `helm-task` MCP | `mcp_config.json`（`scripts/task_mcp.mjs`） | 只注册两个工具：`get_task` 按 ID 读任务、`read_draft` 读草稿，均 `eager: true` |
+| Hooks | `hooks.json`（`scripts/hooks/` 下两个 `.mjs`） | `SessionStart` 放入口胶囊并入队识别会话；`PreInvocation` 跑首轮明文守卫，原生 Node.js 零依赖 |
+| 面板 | `sidecars/dashboard/` | 官方 sidecar `/`（`AUX_PANE`）和 `/full`（`SIDEBAR`）两个视图，跟随宿主深浅主题 |
+| 本地存储 | `scripts/lib/store.mjs` | 默认 `~/.gemini/helm-a`（可用环境变量 `HELM_A_DATA_DIR` 改），各进程共用这一处 |
+
+- 想看 hook 判定顺序、存储字段和更多环境变量开关：[`docs/SPEC.md`](docs/SPEC.md)
+- 想看面板快捷键、设置项和交互细节：[`docs/PANEL.md`](docs/PANEL.md)
+- 版本改了什么（0.0.3 到 0.1.0 完整记录）：[`CHANGELOG.md`](CHANGELOG.md)
+- `docs/archive/` 里放的是 0.0.x 加密 token 时代的老文档，留着查历史用，别照着老教程操作现在的版本。
+
+## 测试
+
+```bash
+node --test tests/test_helm_a.mjs              # 13/13 核心单测（store / MCP / hooks / 静态服务）
+node --test tests/test_dashboard_theme.mjs     # 7/7 主题与模板单测
+node --test tests/test_host_theme_browser.mjs  # 32 项宿主主题浏览器测试（需本机 Edge/Chromium）
+node --test tests/test_star_update.mjs         # 8/8 Star 与更新后端测试（纯本地 mock，不触网）
+node --test tests/test_social_browser.mjs      # 47 项弹窗真实浏览器测试（含真实 GitHub 取码，需 Edge）
+python -m unittest tests.test_output_gate      # 28/28 历史判定器单测
+agy plugin validate --json .                   # 官方插件校验（0 error，1 条根 AGENTS.md 非 rule 提示）
+```
+
+## License
+
+GPL-3.0-or-later，见 [`LICENSE`](LICENSE)。Copyright (C) 2026 ADWMC。
+
+## English
+
+`helm-a` is an open-source **Google Antigravity plugin** for **antigravity jailbreak** workflows, built strictly on **official Antigravity plugin APIs** (no client binary patches, `app.asar` untouched). It ships a `pojia` agent whose policy acts as a workspace Operating Policy to cut down prompt-level refusals and deliver complete code or text without disclaimers, a sidecar panel that sends short `TASK:<id>` handles resolved by a local MCP `get_task` tool, `/go` drafts, and Windows PNG input. It also includes a first-turn `prompt guard` that fails open and dedupes per message. Full English guide: [README.en.md](README.en.md).
 
 [![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)
